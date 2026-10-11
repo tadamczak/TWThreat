@@ -1,6 +1,7 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://www.blizzard.com/wow/ui/..\FrameXML\UI.xsd">
     <Script file="TWThreat.lua"/>
+    <Script file="TWThreatAppearance.lua"/>
 
     <Frame name="TankModeExtraFrameTemplate" virtual="true">
         <Size>
@@ -602,7 +603,7 @@
     <Frame name="TWTMainSettings" hidden="true" toplevel="true"
            movable="true" enableMouse="true">
         <Size>
-            <AbsDimension x="300" y="320"/>
+            <AbsDimension x="300" y="430"/>
         </Size>
         <Backdrop bgFile="Interface\DialogFrame\UI-DialogBox-Background"
                   tile="false">
@@ -695,7 +696,7 @@
                 <PushedTexture name="$parentPT" file="Interface\addons\TWThreat\images\textures\Smooth"/>
                 <HighlightTexture name="$parentHT" file="Interface\addons\TWThreat\images\textures\Smooth"/>
                 <Size>
-                    <AbsDimension x="80" y="22"/>
+                    <AbsDimension x="60" y="22"/>
                 </Size>
                 <Anchors>
                     <Anchor point="TOPLEFT">
@@ -716,7 +717,7 @@
                 <PushedTexture name="$parentPT" file="Interface\addons\TWThreat\images\textures\Smooth"/>
                 <HighlightTexture name="$parentHT" file="Interface\addons\TWThreat\images\textures\Smooth"/>
                 <Size>
-                    <AbsDimension x="80" y="22"/>
+                    <AbsDimension x="50" y="22"/>
                 </Size>
                 <Anchors>
                     <Anchor point="LEFT" relativeTo="$parentTab1Button" relativePoint="RIGHT">
@@ -732,12 +733,12 @@
                 </Scripts>
             </Button>
 
-            <Button name="$parentTab3Button" inherits="UIPanelButtonTemplate" text="Integration" id="3">
+            <Button name="$parentTab3Button" inherits="UIPanelButtonTemplate" text="Effects" id="3">
                 <NormalTexture name="$parentNT" file="Interface\addons\TWThreat\images\textures\Smooth"/>
                 <PushedTexture name="$parentPT" file="Interface\addons\TWThreat\images\textures\Smooth"/>
                 <HighlightTexture name="$parentHT" file="Interface\addons\TWThreat\images\textures\Smooth"/>
                 <Size>
-                    <AbsDimension x="80" y="22"/>
+                    <AbsDimension x="75" y="22"/>
                 </Size>
                 <Anchors>
                     <Anchor point="LEFT" relativeTo="$parentTab2Button" relativePoint="RIGHT">
@@ -752,6 +753,26 @@
                     </OnClick>
                 </Scripts>
             </Button>
+
+            <Button name="$parentTab4Button" inherits="UIPanelButtonTemplate" text="Appearance" id="4">
+                <NormalTexture name="$parentNT" file="Interface\addons\TWThreat\images\textures\Smooth"/>
+                <PushedTexture name="$parentPT" file="Interface\addons\TWThreat\images\textures\Smooth"/>
+                <HighlightTexture name="$parentHT" file="Interface\addons\TWThreat\images\textures\Smooth"/>
+                <Size><AbsDimension x="105" y="22"/></Size>
+                <Anchors>
+                    <Anchor point="LEFT" relativeTo="$parentTab3Button" relativePoint="RIGHT">
+                        <Offset><AbsDimension x="2" y="0"/></Offset>
+                    </Anchor>
+                </Anchors>
+                <Scripts><OnClick>TWTSettingsTab_OnClick(this:GetID())</OnClick></Scripts>
+            </Button>
+            <Frame name="$parentTab4" hidden="true">
+                <Backdrop bgFile="Interface\DialogFrame\UI-DialogBox-Background" tile="false"/>
+                <Anchors>
+                    <Anchor point="TOPLEFT"><Offset><AbsDimension x="0" y="-45"/></Offset></Anchor>
+                    <Anchor point="BOTTOMRIGHT"/>
+                </Anchors>
+            </Frame>
 
             <Frame name="$parentTab1">
                 <Backdrop bgFile="Interface\DialogFrame\UI-DialogBox-Background"
@@ -802,7 +823,7 @@
                                 GameTooltip:ClearLines();
                                 GameTooltip:SetOwner(this, "ANCHOR_RIGHT", -(this:GetWidth() / 2) + 5, 0);
                                 GameTooltip:AddLine('Combat Show');
-                                GameTooltip:AddLine('Automatically shows the window when combat begins.', 1, 1, 1);
+                                GameTooltip:AddLine('Shows the window when you enter combat.', 1, 1, 1);
                                 GameTooltip:Show();
                             </OnEnter>
                             <OnLeave>
@@ -851,7 +872,8 @@
                                 GameTooltip:ClearLines();
                                 GameTooltip:SetOwner(this, "ANCHOR_RIGHT", -(this:GetWidth() / 2) + 5, 0);
                                 GameTooltip:AddLine('Combat Hide');
-                                GameTooltip:AddLine('Automatically hides the window when combat ends.', 1, 1, 1);
+                                GameTooltip:AddLine('Hides both threat windows while you are out of combat.', 1, 1, 1);
+                                GameTooltip:AddLine('Threat queries and updates continue while hidden.', 1, 1, 1);
                                 GameTooltip:Show();
                             </OnEnter>
                             <OnLeave>
@@ -863,6 +885,37 @@
                         <HighlightTexture file="Interface\Buttons\UI-CheckBox-Highlight" alphaMode="ADD"/>
                         <CheckedTexture file="Interface\Buttons\UI-CheckBox-Check"/>
                         <DisabledCheckedTexture file="Interface\Buttons\UI-CheckBox-Check-Disabled"/>
+                    </CheckButton>
+
+                    <CheckButton name="TWTMainSettingsHideOutOfGroup">
+                        <Size><AbsDimension x="20" y="20"/></Size>
+                        <Anchors>
+                            <Anchor point="TOPLEFT"><Offset><AbsDimension x="10" y="-265"/></Offset></Anchor>
+                        </Anchors>
+                        <Layers><Layer level="ARTWORK">
+                            <FontString name="$parentLabel" inherits="GameFontNormal" text="Hide Out Of Raid / Party">
+                                <Anchors><Anchor point="LEFT" relativePoint="RIGHT">
+                                    <Offset><AbsDimension x="1" y="1"/></Offset>
+                                </Anchor></Anchors>
+                            </FontString>
+                        </Layer></Layers>
+                        <NormalTexture file="Interface\Buttons\UI-CheckBox-Up"/>
+                        <PushedTexture file="Interface\Buttons\UI-CheckBox-Down"/>
+                        <HighlightTexture file="Interface\Buttons\UI-CheckBox-Highlight" alphaMode="ADD"/>
+                        <CheckedTexture file="Interface\Buttons\UI-CheckBox-Check"/>
+                        <DisabledCheckedTexture file="Interface\Buttons\UI-CheckBox-Check-Disabled"/>
+                        <Scripts>
+                            <OnClick>TWTChangeSetting_OnClick(this:GetChecked(), 'hideOutOfGroup')</OnClick>
+                            <OnEnter>
+                                GameTooltip:ClearLines();
+                                GameTooltip:SetOwner(this, "ANCHOR_RIGHT");
+                                GameTooltip:AddLine('Hide Out Of Raid / Party');
+                                GameTooltip:AddLine('Hides both threat windows when you are not in a party or raid.', 1, 1, 1);
+                                GameTooltip:AddLine('Only visibility changes. Existing threat tracking stays active.', 1, 1, 1);
+                                GameTooltip:Show();
+                            </OnEnter>
+                            <OnLeave>GameTooltip:Hide();</OnLeave>
+                        </Scripts>
                     </CheckButton>
 
                     <CheckButton name="TWTMainSettingsTankMode" hidden="false">

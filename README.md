@@ -1,9 +1,15 @@
-# TWThreat v1.3.0
+# TWThreat v1.4.0-dev.1
 Threat Meter for Turtle WoW
 <br>
 Requirements: in `party` or `raid`, attacking `elite` creatures or `bosses`.
 <br>
 ## Changes
+
+### 1.4.0-dev.1
+- Appearance settings: window width/height, background/header/bar textures and colors, text color, bar/header font sizes, class colors and your own bar color.
+- Hide Out Of Combat and Hide Out Of Raid / Party control the two threat windows without stopping threat queries or updates.
+- Show in Combat follows your combat state, independently of the target's combat state.
+- Hide the main window header and reopen settings with `/twt settings`.
 
 ### 1.3.0
 - Resistant to losing threat display if an addon is interfering with your targeting.
@@ -73,6 +79,7 @@ Requirements: in `party` or `raid`, attacking `elite` creatures or `bosses`.
 - `/twt hide`
 - `/twt toggle`
 - `/twt tankmode`
+- `/twt settings`
 
 ## Settings
 ![settings](https://imgur.com/xBUdh2C.png)
@@ -104,12 +111,24 @@ Shows threat percentages on the default target frame.<Br>
 <br>
 
 ### Combat Show
-Automatically shows the window when combat begins.<br>
+Automatically shows the window when you enter combat. Automatic hide rules still apply.<br>
 <br>
 
 ### Combat Hide
-Automatically hides the window when combat begins.<br>
+Hide Out Of Combat hides both threat windows while you are out of combat. Threat queries and data updates continue for a supported target fighting your party or raid.<br>
 <br>
+
+### Hide Out Of Raid / Party
+Hides both threat windows while you are not in a party or raid. This changes visibility only; the addon's existing group and target requirements for threat data still apply. When both hide options are enabled, you must be in combat and in a group for the windows to appear.
+
+### Appearance
+Open `/twt settings` and select **Appearance**. **Window** contains width (190–800), height (80–600), background color/opacity/texture, header color/texture/font size and **Hide main header**. This hides the title, buttons and column headings. You can still open settings with `/twt settings`.
+
+**Bars & text** contains your bar color, a shared color for other players or their class colors, bar texture, text color and bar font size. The aggro row retains its warning gradient. Choose the font itself on **Bars**. Large fonts increase the row/header height as needed; the existing limit of eleven threat rows remains.
+
+Texture choices use the included Smooth texture and Blizzard's status-bar texture; the background also offers the original Dialog texture. **Reset appearance** restores style defaults while keeping window dimensions, visibility rules and tracking settings.
+
+Settings temporarily reveal the windows for preview while you are out of combat. Live threat data is preserved when the target is fighting; otherwise sample bars are shown. Closing settings reapplies your visibility rules. All options are saved per character.
 
 ### Tank Mode
 Shows an additional window with targets that you are currently tanking and the name and threat

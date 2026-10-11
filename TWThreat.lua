@@ -149,27 +149,147 @@ local function twtdebug(a)
     twtprint('|cff0070de[D:' .. time .. ']|cffffffff[' .. a .. ']')
 end
 
+-- Window visibility never controls the server query or the stored threat snapshot.
+function TWT.applyVisibility()
+    if not TWT_CONFIG then return end
+    local inCombat = UnitAffectingCombat('player')
+    local grouped = GetNumRaidMembers() > 0 or GetNumPartyMembers() > 0
+    local preview = _G['TWTMainSettings']:IsVisible() and not inCombat
+    local hidden = not preview and ((TWT_CONFIG.hideOOC and not inCombat)
+            or (TWT_CONFIG.hideOutOfGroup and not grouped))
+    local visible = preview or TWT_CONFIG.visible
+            or (TWT_CONFIG.showInCombat and inCombat and not TWT.autoShowSuppressed)
+    if visible and not hidden then _G['TWTMain']:Show() else _G['TWTMain']:Hide() end
+    local count = 0
+    for _ in next, TWT.tankModeThreats do count = count + 1 end
+    if TWT_CONFIG.tankMode and count > 1 and not hidden then
+        _G['TWTMainTankModeWindow']:Show()
+    else
+        _G['TWTMainTankModeWindow']:Hide()
+    end
+end
+
+function TWT.titleHeight()
+    return math.max(20, ((TWT_CONFIG.appearance and TWT_CONFIG.appearance.headerFontSize) or 12) + 4)
+end
+
+function TWT.tankTitleHeight()
+    return math.max(23, TWT.titleHeight())
+end
+
+function TWT.headerHeight()
+    if TWT_CONFIG.appearance and TWT_CONFIG.appearance.hideHeader then return 0 end
+    return TWT.titleHeight() + (TWT_CONFIG.labelRow and 20 or 0)
+end
+
+function TWT.applyWindowDimensions()
+    local minHeight = ((TWT_CONFIG.appearance and TWT_CONFIG.appearance.barFontSize) or 15) + 3
+    if TWT_CONFIG.barHeight < minHeight then
+        TWT_CONFIG.barHeight = minHeight
+        _G['TWTMainSettingsFrameHeightSlider']:SetValue(minHeight)
+    end
+    local width = TWT_CONFIG.windowWidth or TWT.windowWidth
+    local height = TWT_CONFIG.windowHeight or
+            (TWT_CONFIG.barHeight * TWT_CONFIG.visibleBars + TWT.headerHeight())
+    width = math.max(190, math.min(800, width))
+    height = math.max(80, math.min(600, height))
+    TWT.windowWidth = width
+    TWT_CONFIG.visibleBars = math.max(1, math.min(TWT.maxBars,
+            math.floor((height - TWT.headerHeight()) / TWT_CONFIG.barHeight)))
+    _G['TWTMain']:SetWidth(width)
+    _G['TWTMain']:SetHeight(height)
+    _G['TWTMain']:SetMinResize(190, 80)
+    _G['TWTMain']:SetMaxResize(800, 600)
+    _G['TWTMainTitleBG']:SetHeight(TWT.titleHeight())
+    _G['TWTMainTitle']:SetHeight(TWT.titleHeight())
+    _G['TWTMainTitle']:SetWidth(width - 64)
+    local hidden = TWT_CONFIG.appearance and TWT_CONFIG.appearance.hideHeader
+    local headerParts = {'TitleBG', 'Title', 'LockButton', 'SettingsButton', 'CloseButton'}
+    for _, suffix in headerParts do
+        local part = _G['TWTMain' .. suffix]
+        if hidden then part:Hide() else part:Show() end
+    end
+    for _, suffix in {'NameLabel', 'TPSLabel', 'ThreatLabel', 'PercLabel'} do
+        local show = not hidden and TWT_CONFIG.labelRow
+        if suffix == 'TPSLabel' then show = show and TWT_CONFIG.colTPS end
+        if suffix == 'ThreatLabel' then show = show and TWT_CONFIG.colThreat end
+        if suffix == 'PercLabel' then show = show and TWT_CONFIG.colPerc end
+        if show then _G['TWTMain' .. suffix]:Show() else _G['TWTMain' .. suffix]:Hide() end
+    end
+    _G['TWTMainBarsBG']:SetPoint('TOPLEFT', 1, -TWT.headerHeight())
+    TWT.layoutLabels()
+end
+
+local function layoutColumn(label, width, offset, header, enabled)
+    label:ClearAllPoints()
+    if header then
+        label:SetPoint('TOPRIGHT', _G.TWTMain, 'TOPRIGHT', -offset, -TWT.titleHeight() - 1)
+    else
+        label:SetPoint('RIGHT', -offset, 0)
+    end
+    label:SetWidth(width)
+    return enabled and (offset + width) or offset
+end
+
+function TWT.layoutLabels(perc, threat, tps, name)
+    local count = (TWT_CONFIG.colTPS and 1 or 0) + (TWT_CONFIG.colThreat and 1 or 0)
+            + (TWT_CONFIG.colPerc and 1 or 0)
+    local available = TWT.windowWidth - TWT_CONFIG.barHeight - 12
+    local nameWidth = count > 0 and math.max(50, available * 0.4) or available
+    local columnWidth = count > 0 and (available - nameWidth) / count or 0
+    local offset = 5
+    if not perc then
+        perc, threat, tps, name = _G.TWTMainPercLabel, _G.TWTMainThreatLabel,
+                _G.TWTMainTPSLabel, _G.TWTMainNameLabel
+    end
+    local header = name == _G.TWTMainNameLabel
+    offset = layoutColumn(perc, columnWidth, offset, header, TWT_CONFIG.colPerc)
+    offset = layoutColumn(threat, columnWidth, offset, header, TWT_CONFIG.colThreat)
+    layoutColumn(tps, columnWidth, offset, header, TWT_CONFIG.colTPS)
+    name:SetWidth(nameWidth)
+    if header then name:SetPoint('TOPLEFT', 5, -TWT.titleHeight()) end
+end
+
+function TWT.setWindowSize(width, height)
+    if type(width) == 'number' and width == width then
+        TWT_CONFIG.windowWidth = math.max(190, math.min(800, width))
+    end
+    if type(height) == 'number' and height == height then
+        TWT_CONFIG.windowHeight = math.max(80, math.min(600, height))
+    end
+    TWT.applyWindowDimensions()
+    TWT.updateUI('windowSize')
+    if TWT.refreshAppearanceControls then TWT.refreshAppearanceControls() end
+end
+
 SLASH_TWT1 = "/twt"
 SlashCmdList["TWT"] = function(cmd)
     if cmd then
         if __substr(cmd, 1, 4) == 'show' then
-            _G['TWTMain']:Show()
             TWT_CONFIG.visible = true
+            TWT.autoShowSuppressed = false
+            TWT.applyVisibility()
             return true
         end
         if __substr(cmd, 1, 4) == 'hide' then
-            _G['TWTMain']:Hide()
             TWT_CONFIG.visible = false
+            TWT.autoShowSuppressed = true
+            TWT.applyVisibility()
             return true
         end
         if __substr(cmd, 1, 6) == 'toggle' then
             if TWT_CONFIG.visible then
-                _G['TWTMain']:Hide()
                 TWT_CONFIG.visible = false
+                TWT.autoShowSuppressed = true
             else
-                _G['TWTMain']:Show()
                 TWT_CONFIG.visible = true
+                TWT.autoShowSuppressed = false
             end
+            TWT.applyVisibility()
+            return true
+        end
+        if __substr(cmd, 1, 8) == 'settings' then
+            TWTSettingsToggle_OnClick()
             return true
         end
         if __substr(cmd, 1, 8) == 'tankmode' then
@@ -214,14 +334,16 @@ SlashCmdList["TWT"] = function(cmd)
         twtprint('/twt show - shows the main window (also /twtshow)')
         twtprint('/twt hide - hides the main window')
         twtprint('/twt toggle - show/hide the main window')
+        twtprint('/twt settings - open/close settings, including when the header is hidden')
     end
 end
 
 SLASH_TWTSHOW1 = "/twtshow"
 SlashCmdList["TWTSHOW"] = function(cmd)
     if cmd then
-        _G['TWTMain']:Show()
         TWT_CONFIG.visible = true
+        TWT.autoShowSuppressed = false
+        TWT.applyVisibility()
     end
 end
 
@@ -247,6 +369,7 @@ TWT:RegisterEvent("PLAYER_REGEN_ENABLED")
 TWT:RegisterEvent("PLAYER_TARGET_CHANGED")
 TWT:RegisterEvent("PLAYER_ENTERING_WORLD")
 TWT:RegisterEvent("PARTY_MEMBERS_CHANGED")
+TWT:RegisterEvent("RAID_ROSTER_UPDATE")
 if has_superwow then
     TWT:RegisterEvent("UNIT_MODEL_CHANGED")
 end
@@ -281,9 +404,12 @@ TWT:SetScript("OnEvent", function()
         if event == "PLAYER_LOGIN" then
             _G['TWTMain']:ClearAllPoints()
             _G['TWTMain']:SetPoint(unpack(TWT_CONFIG.windowPoint))
+            TWT.applyVisibility()
             return
         end
-        if event == "PARTY_MEMBERS_CHANGED" then
+        if event == "PARTY_MEMBERS_CHANGED" or event == "RAID_ROSTER_UPDATE" then
+            TWT.channel = GetNumRaidMembers() > 0 and 'RAID' or 'PARTY'
+            TWT.applyVisibility()
             return TWT.getClasses()
         end
         if event == "PLAYER_ENTERING_WORLD" then
@@ -292,6 +418,7 @@ TWT:SetScript("OnEvent", function()
             if UnitAffectingCombat('player') then
                 TWT.combatStart(true)
             end
+            TWT.applyVisibility()
             return true
         end
         
@@ -372,6 +499,7 @@ TWT:SetScript("OnEvent", function()
 
         end
         if event == "PLAYER_REGEN_DISABLED" then
+            TWT.autoShowSuppressed = false
             return TWT.combatStart(true)
         end
         if event == "PLAYER_REGEN_ENABLED" then
@@ -497,6 +625,7 @@ function TWT.init()
     TWT_CONFIG.percPFUIbottom = TWT_CONFIG.percPFUIbottom or false
     TWT_CONFIG.showInCombat = TWT_CONFIG.showInCombat or false
     TWT_CONFIG.hideOOC = TWT_CONFIG.hideOOC or false
+    TWT_CONFIG.hideOutOfGroup = TWT_CONFIG.hideOutOfGroup or false
     TWT_CONFIG.font = TWT_CONFIG.font or 'Roboto'
     TWT_CONFIG.barHeight = TWT_CONFIG.barHeight or 20
     TWT_CONFIG.visibleBars = TWT_CONFIG.visibleBars or TWT.minBars
@@ -524,12 +653,13 @@ function TWT.init()
     TWT_CONFIG.debug = TWT_CONFIG.debug or false
     TWT_CONFIG.units = TWT_CONFIG.units or {}
     TWT.units = TWT_CONFIG.units
-
-    if TWT_CONFIG.visible then
-        _G['TWTMain']:Show()
-    else
-        _G['TWTMain']:Hide()
+    for _, key in {'windowWidth', 'windowHeight'} do
+        if type(TWT_CONFIG[key]) ~= 'number' or TWT_CONFIG[key] ~= TWT_CONFIG[key] then
+            TWT_CONFIG[key] = nil
+        end
     end
+    TWT.initAppearance()
+    TWT.applyVisibility()
 
     if TWT_CONFIG.tankMode then
         _G['TWTMainSettingsFullScreenGlow']:SetChecked(TWT_CONFIG.fullScreenGlow)
@@ -567,6 +697,7 @@ function TWT.init()
     _G['TWTMainSettingsPercNumbersPFUIbottom']:SetChecked(TWT_CONFIG.percPFUIbottom)
     _G['TWTMainSettingsShowInCombat']:SetChecked(TWT_CONFIG.showInCombat)
     _G['TWTMainSettingsHideOOC']:SetChecked(TWT_CONFIG.hideOOC)
+    _G['TWTMainSettingsHideOutOfGroup']:SetChecked(TWT_CONFIG.hideOutOfGroup)
     _G['TWTMainSettingsFullScreenGlow']:SetChecked(TWT_CONFIG.fullScreenGlow)
     _G['TWTMainSettingsAggroSound']:SetChecked(TWT_CONFIG.aggroSound)
     _G['TWTMainSettingsTankMode']:SetChecked(TWT_CONFIG.tankMode)
@@ -661,6 +792,10 @@ function TWT.init()
     TWT.updateSettingsTabs(1)
 
     TWT.checkTargetFrames()
+    TWT.applyWindowDimensions()
+    TWT.buildAppearanceSettings()
+    TWT.applyAppearance()
+    TWT.applyVisibility()
 
     twtprint(TWT.addonName .. ' |cffabd473v' .. TWT.addonVer .. '|cffffffff loaded.')
     return true
@@ -670,7 +805,7 @@ function TWT.updateSettingsTabs(tab)
     local color = TWT.classColors[TWT.class]
     _G['TWTMainSettingsTabsUnderline']:SetVertexColor(color.r, color.g, color.b)
 
-    for i = 1, 3 do
+    for i = 1, 4 do
         _G['TWTMainSettingsTab' .. i]:Hide()
         _G['TWTMainSettingsTab' .. i .. 'ButtonNT']:SetVertexColor(color.r, color.g, color.b, 0.4)
         _G['TWTMainSettingsTab' .. i .. 'ButtonHT']:SetVertexColor(color.r, color.g, color.b, 0.4)
@@ -682,6 +817,7 @@ function TWT.updateSettingsTabs(tab)
     _G['TWTMainSettingsTab' .. tab .. 'ButtonText']:SetTextColor(1, 1, 1)
 
     _G['TWTMainSettingsTab' .. tab]:Show()
+    if tab == 4 then TWT.refreshAppearanceControls() end
 
 end
 
@@ -788,6 +924,11 @@ TWT.history = {}
 TWT.tankName = ''
 
 function TWT.handleThreatPacket(packet)
+
+    if TWT.previewActive then
+        TWT.previewActive = false
+        TWT.targetChanged()
+    end
 
     --twtdebug(packet)
 
@@ -949,12 +1090,9 @@ function TWT.combatStart(startforced)
     TWT.hideThreatFrames(true)
     TWT.shouldRelay = TWT.checkRelay()
 
+    TWT.applyVisibility()
     if GetNumRaidMembers() == 0 and GetNumPartyMembers() == 0 then
         return false
-    end
-
-    if TWT_CONFIG.showInCombat then
-        _G['TWTMain']:Show()
     end
 
     TWT.spec = {}
@@ -1048,6 +1186,8 @@ function TWT.combatEnd()
 
     TWT.hideThreatFrames(true)
 
+    TWT.applyVisibility()
+
     return true
 
 end
@@ -1123,7 +1263,7 @@ end
 
 function TWT.targetChanged()
 
-    if not UnitAffectingCombat('player') and _G['TWTMainSettings']:IsVisible() == 1 then
+    if TWT.previewActive and not UnitAffectingCombat('player') and _G['TWTMainSettings']:IsVisible() == 1 then
         return true
     end
 
@@ -1222,6 +1362,7 @@ function TWT.updateUI(from)
     end
 
     uiUpdates = uiUpdates + 1
+    TWT.applyVisibility()
 
     if not TWT.barAnimator:IsVisible() then
         TWT.barAnimator:Show()
@@ -1308,7 +1449,7 @@ function TWT.updateUI(from)
 
             TWT.threatsFrames[index]:ClearAllPoints()
             TWT.threatsFrames[index]:SetPoint("TOPLEFT", _G["TWTMain"], "TOPLEFT", 0,
-                    (TWT_CONFIG.labelRow and -40 or -20) +
+                    -TWT.headerHeight() +
                             TWT_CONFIG.barHeight - 1 - index * TWT_CONFIG.barHeight)
 
 
@@ -1340,6 +1481,7 @@ function TWT.updateUI(from)
 
             -- labels
             TWT.setBarLabels(bc.percFs, bc.threatFs, bc.tpsFs)
+            TWT.layoutLabels(bc.percFs, bc.threatFs, bc.tpsFs, bc.nameFs)
 
             -- perc
             bc.percFs:SetText(TWT.round(data.perc) .. '%')
@@ -1349,7 +1491,7 @@ function TWT.updateUI(from)
             end
 
             -- name
-            bc.nameFs:SetText(TWT.classColors['priest'].c .. name)
+            bc.nameFs:SetText(name)
 
             -- bar width and color
             local color = TWT.classColors[data.class]
@@ -1424,6 +1566,7 @@ function TWT.updateUI(from)
                 TWT.updateTargetFrameThreatIndicators(data.perc)
             end
 
+            TWT.applyBarAppearance(index, data, name)
             TWT.threatsFrames[index]:Show()
 
         end
@@ -1451,13 +1594,13 @@ function TWT.updateUI(from)
                 if i > 5 then
                     break
                 end
-                _G['TWTMainTankModeWindow']:SetHeight(i * 25 + 23)
+                _G['TWTMainTankModeWindow']:SetHeight(i * 25 + TWT.tankTitleHeight())
 
                 _G['TMEF' .. i .. 'Target']:SetText(data.creature)
                 _G['TMEF' .. i .. 'Player']:SetText(TWT.classColors[TWT.getClass(data.name)].c .. data.name)
                 _G['TMEF' .. i .. 'Perc']:SetText(TWT.round(data.perc) .. '%')
                 _G['TMEF' .. i .. 'TargetButton']:SetID(guid)
-                _G['TMEF' .. i]:SetPoint("TOPLEFT", _G["TWTMainTankModeWindow"], "TOPLEFT", 0, -21 + 24 - i * 25)
+                _G['TMEF' .. i]:SetPoint("TOPLEFT", _G["TWTMainTankModeWindow"], "TOPLEFT", 0, -TWT.tankTitleHeight() - (i - 1) * 25)
 
                 _G['TMEF' .. i .. 'RaidTargetIcon']:Hide()
 
@@ -1469,8 +1612,6 @@ function TWT.updateUI(from)
 
                 _G['TMEF' .. i]:Show()
 
-                _G['TWTMainTankModeWindow']:Show()
-
             end
 
         else
@@ -1479,7 +1620,7 @@ function TWT.updateUI(from)
     else
         _G['TWTMainTankModeWindow']:Hide()
     end
-
+    TWT.applyVisibility()
 end
 
 TWT.barAnimator = CreateFrame('Frame')
@@ -1564,6 +1705,10 @@ TWT.threatQuery:SetScript("OnUpdate", function()
             return false
         end
         if UnitAffectingCombat('target') then
+            if TWT.previewActive then
+                TWT.previewActive = false
+                TWT.targetChanged()
+            end
             TWT.combatStart()
             if TWT.targetName == '' then
                 twtdebug('threatQuery target = blank ')
@@ -1572,15 +1717,8 @@ TWT.threatQuery:SetScript("OnUpdate", function()
                 return false
             end
 
-            if TWT_CONFIG.glow or TWT_CONFIG.perc or
-                    TWT_CONFIG.glowPFUI or TWT_CONFIG.percPFUI or
-                    TWT_CONFIG.fullScreenGlow or TWT_CONFIG.tankmode or
-                    TWT_CONFIG.visible then
-                if TWT.healerMasterTarget == '' then
-                    TWT.UnitDetailedThreatSituation(TWT_CONFIG.visibleBars - 1)
-                end
-            else
-                twtdebug('not asking threat situation')
+            if TWT.healerMasterTarget == '' then
+                TWT.UnitDetailedThreatSituation(math.max(1, TWT_CONFIG.visibleBars - 1))
             end
 
         end
@@ -1820,18 +1958,13 @@ end
 function TWTMainMainWindow_Resized()
     _G['TWTMain']:SetAlpha(UnitAffectingCombat('player') and TWT_CONFIG.combatAlpha or TWT_CONFIG.oocAlpha)
 
-    TWT_CONFIG.visibleBars = TWT.round((_G['TWTMain']:GetHeight() - (TWT_CONFIG.labelRow and 40 or 20)) / TWT_CONFIG.barHeight)
-    TWT_CONFIG.visibleBars = TWT_CONFIG.visibleBars < 4 and 4 or TWT_CONFIG.visibleBars
-
-    FrameHeightSlider_OnValueChanged()
+    TWT.setWindowSize(_G['TWTMain']:GetWidth(), _G['TWTMain']:GetHeight())
 end
 
 function FrameHeightSlider_OnValueChanged()
     TWT_CONFIG.barHeight = _G['TWTMainSettingsFrameHeightSlider']:GetValue()
 
-    _G['TWTMain']:SetHeight(TWT_CONFIG.barHeight * TWT_CONFIG.visibleBars + (TWT_CONFIG.labelRow and 40 or 20))
-
-    TWT.setMinMaxResize()
+    TWT.applyWindowDimensions()
     TWT.updateUI('FrameHeightSlider_OnValueChanged')
 end
 
@@ -1897,6 +2030,11 @@ function TWTChangeSetting_OnClick(checked, code)
         end
     end
     TWT_CONFIG[code] = checked
+    if code == 'showInCombat' then TWT.autoShowSuppressed = false end
+    if code == 'hideOOC' or code == 'hideOutOfGroup' or code == 'showInCombat' then
+        TWT.applyVisibility()
+        return
+    end
     if code == 'tankMode' then
         if checked then
             TWT.testBars(true)
@@ -1912,7 +2050,7 @@ function TWTChangeSetting_OnClick(checked, code)
             _G['TWTMainTankModeWindowStickBottomButton']:Show()
             _G['TWTMainTankModeWindowStickLeftButton']:Show()
 
-            _G['TWTMainTankModeWindow']:Show()
+            TWT.applyVisibility()
         else
             _G['TWTMainSettingsFullScreenGlow']:Enable()
             _G['TWTMainSettingsAggroSound']:Enable()
@@ -2017,8 +2155,7 @@ function TWT.setColumnLabels()
 end
 
 function TWT.setMinMaxResize()
-    _G['TWTMain']:SetMinResize(TWT.windowWidth, TWT_CONFIG.barHeight * TWT.minBars + (TWT_CONFIG.labelRow and 40 or 20))
-    _G['TWTMain']:SetMaxResize(TWT.windowWidth, TWT_CONFIG.barHeight * TWT.maxBars + (TWT_CONFIG.labelRow and 40 or 20))
+    TWT.applyWindowDimensions()
 end
 
 function TWT.setBarLabels(perc, threat, tps)
@@ -2070,6 +2207,8 @@ function TWT.testBars(show)
     end
 
     if show then
+        if UnitAffectingCombat('target') then return false end
+        TWT.previewActive = true
         TWT.roles['Tenk'] = 'ability_warrior_defensivestance'
         TWT.roles['Chad'] = 'spell_holy_auraoflight'
         TWT.roles[TWT.name] = 'ability_hunter_pet_turtle'
@@ -2159,13 +2298,17 @@ function TWT.testBars(show)
 
         TWT.updateUI('testBars')
     else
-        TWT.combatEnd()
+        if TWT.previewActive then
+            TWT.previewActive = false
+            TWT.combatEnd()
+        end
     end
 end
 function TWTCloseButton_OnClick()
-    _G['TWTMain']:Hide()
     twtprint('Window closed. Type |cff69ccf0/twt show|cffffffff or |cff69ccf0/twtshow|cffffffff to restore it.')
     TWT_CONFIG.visible = false
+    TWT.autoShowSuppressed = true
+    TWT.applyVisibility()
 end
 
 function TWTTankModeWindowCloseButton_OnClick()
@@ -2216,6 +2359,8 @@ function TWTSettingsToggle_OnClick()
 
         TWT.testBars(true)
     end
+    TWT.applyVisibility()
+    TWT.applyAppearance()
 end
 
 function TWTFontButton_OnClick()
@@ -2424,10 +2569,13 @@ end
 
 function TWT.updateTitleBarText(text)
     if not text then
-        _G['TWTMainTitle']:SetText(TWT.addonName .. ' |cffabd473v' .. TWT.addonVer)
-        return true
+        text = TWT.addonName .. ' |cffabd473v' .. TWT.addonVer
     end
+    -- Inline colors would override the user's selected text color.
+    text = string.gsub(text, '|c%x%x%x%x%x%x%x%x', '')
+    text = string.gsub(text, '|r', '')
     _G['TWTMainTitle']:SetText(text)
+    if TWT_CONFIG and TWT_CONFIG.appearance then TWT.applyTitleAppearance() end
 end
 
 

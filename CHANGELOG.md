@@ -1,0 +1,11 @@
+# Changelog
+
+## 1.4.0-dev.1
+
+- Add window dimensions, colors, fonts and texture choices with an appearance preview.
+- Add group-based hiding and make out-of-combat hiding independent of threat tracking.
+- Keep live data while adjusting settings; support `/twt settings` with a hidden main header.
+
+## 1.3.0
+
+- Fork baseline from MarcelineVQ/TWThreat; see README for earlier changes.
