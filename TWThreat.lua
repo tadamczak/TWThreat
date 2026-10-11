@@ -446,7 +446,9 @@ TWT:SetScript("OnEvent", function()
             if __substr(arg2, 1, 11) == 'TWTVersion:' and arg4 ~= TWT.name then
                 if not TWT.showedUpdateNotification then
                     local verEx = __explode(arg2, ':')
-                    if TWT.version(verEx[2]) > TWT.version(TWT.addonVer) then
+                    local incomingVersion = TWT.version(verEx[2])
+                    if not incomingVersion then return false end
+                    if incomingVersion > TWT.version(TWT.addonVer) then
                         twtprint('New version available ' ..
                                 TWT.classColors[TWT.class].c .. 'v' .. verEx[2] .. ' |cffffffff(current version ' ..
                                 TWT.classColors['paladin'].c .. 'v' .. TWT.addonVer .. '|cffffffff)')
@@ -458,7 +460,8 @@ TWT:SetScript("OnEvent", function()
             end
 
             if __substr(arg2, 1, 7) == 'TWT_WHO' then
-                TWT.send('TWT_ME:' .. TWT.addonVer)
+                local _, version = TWT.version(TWT.addonVer)
+                TWT.send('TWT_ME:' .. assert(version, 'Invalid TWThreat version metadata'))
                 return true
             end
 
@@ -473,14 +476,17 @@ TWT:SetScript("OnEvent", function()
                 if TWT.addonStatus[arg4] then
 
                     local msg = __explode(arg2, ':')[2]
+                    local incomingVersion = TWT.version(msg)
+                    if not incomingVersion then return false end
+                    local currentVersion = TWT.version(TWT.addonVer)
                     local verColor = ""
-                    if TWT.version(msg) == TWT.version(TWT.addonVer) then
+                    if incomingVersion == currentVersion then
                         verColor = TWT.classColors['hunter'].c
                     end
-                    if TWT.version(msg) < TWT.version(TWT.addonVer) then
+                    if incomingVersion < currentVersion then
                         verColor = '|cffff1111'
                     end
-                    if TWT.version(msg) + 1 == TWT.version(TWT.addonVer) then
+                    if incomingVersion + 1 == currentVersion then
                         verColor = '|cffff8810'
                     end
 
@@ -2650,24 +2656,35 @@ function TWT.round(num, numDecimalPlaces)
 end
 
 function TWT.version(ver)
-    local verEx = __explode(ver, '.')
+    if type(ver) ~= 'string' then return nil end
+    local _, _, core, suffix = __find(ver, '^(%d+%.%d+%.%d+)(.*)$')
+    if not core then
+        _, _, core, suffix = __find(ver, '^(%d+%.%d+)(.*)$')
+    end
+    if not core or (suffix ~= '' and not __find(suffix, '^[%-%+][%w%.%-%+]+$')) then
+        return nil
+    end
+    local verEx = __explode(core, '.')
 
+    -- Preserve legacy comparison scores; old peers only understand the numeric core.
     if verEx[3] then
         -- new versioning with 3 numbers
         return __parseint(verEx[1]) * 100 +
                 __parseint(verEx[2]) * 10 +
-                __parseint(verEx[3]) * 1
+                __parseint(verEx[3]) * 1, core
     end
 
     -- old versioning
     return __parseint(verEx[1]) * 10 +
-            __parseint(verEx[2]) * 1
+            __parseint(verEx[2]) * 1, core
 
 end
 
 function TWT.sendMyVersion()
-    SendAddonMessage(TWT.prefix, "TWTVersion:" .. TWT.addonVer, "PARTY")
-    SendAddonMessage(TWT.prefix, "TWTVersion:" .. TWT.addonVer, "GUILD")
-    SendAddonMessage(TWT.prefix, "TWTVersion:" .. TWT.addonVer, "RAID")
-    SendAddonMessage(TWT.prefix, "TWTVersion:" .. TWT.addonVer, "BATTLEGROUND")
+    local _, version = TWT.version(TWT.addonVer)
+    local message = 'TWTVersion:' .. assert(version, 'Invalid TWThreat version metadata')
+    SendAddonMessage(TWT.prefix, message, "PARTY")
+    SendAddonMessage(TWT.prefix, message, "GUILD")
+    SendAddonMessage(TWT.prefix, message, "RAID")
+    SendAddonMessage(TWT.prefix, message, "BATTLEGROUND")
 end

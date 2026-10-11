@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0-dev.2
+
+- Fix errors when comparing development versions received from party, raid or guild members.
+- Keep version messages compatible with older TWThreat clients by sending the numeric version core.
+
 ## 1.4.0-dev.1
 
 - Add window dimensions, colors, fonts and texture choices with an appearance preview.

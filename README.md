@@ -1,9 +1,12 @@
-# TWThreat v1.4.0-dev.1
+# TWThreat v1.4.0-dev.2
 Threat Meter for Turtle WoW
 <br>
 Requirements: in `party` or `raid`, attacking `elite` creatures or `bosses`.
 <br>
 ## Changes
+
+### 1.4.0-dev.2
+- Fix version-check errors in groups and keep version announcements compatible with older TWThreat clients.
 
 ### 1.4.0-dev.1
 - Appearance settings: window width/height, background/header/bar textures and colors, text color, bar/header font sizes, class colors and your own bar color.
