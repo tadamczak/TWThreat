@@ -1,5 +1,6 @@
-# TWThreat v1.4.0-dev.2
+# TWThreat v1.4.0-dev.3
 Threat Meter for Turtle WoW
+Installs independently as `TWThreat`; BootyLib and BootySuite are not required.
 <br>
 Requirements: in `party` or `raid`, attacking `elite` creatures or `bosses`.
 <br>

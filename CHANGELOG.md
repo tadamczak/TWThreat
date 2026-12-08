@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0-dev.3
+
+- Separate startup/settings, threat data processing and UI responsibilities while preserving appearance and behavior.
+- Keep standalone installation, existing saved settings/commands and legacy-compatible version messages.
+
 ## 1.4.0-dev.2
 
 - Fix errors when comparing development versions received from party, raid or guild members.

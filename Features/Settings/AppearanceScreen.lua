@@ -1,115 +1,20 @@
 local _G = _G or getfenv()
 local TWT = _G.TWT
-local floor, min, max = math.floor, math.min, math.max
+TWT.Features.AppearanceScreen = {}
+local Module = TWT.Features.AppearanceScreen
 
-local textures = {
-    smooth = { label = 'Smooth', path = 'Interface\\addons\\TWThreat\\images\\textures\\Smooth' },
-    status = { label = 'Blizzard', path = 'Interface\\TargetingFrame\\UI-StatusBar' },
-    dialog = { label = 'Dialog', path = 'Interface\\DialogFrame\\UI-DialogBox-Background' },
-}
-local colorDefaults = {
-    background = { r = 1, g = 1, b = 1 },
-    ownBar = { r = 1, g = 0.2, b = 0.2 },
-    bar = { r = 0.45, g = 0.65, b = 0.85 },
-    text = { r = 1, g = 1, b = 1 },
-}
+local floor = math.floor
+local textures = TWT.AppearanceConstants.Textures
 local controls, pages, pageButtons = {}, {}, {}
 local built, syncingControls = false, false
 local colorPickerOwner
 
-local function numberInRange(value, fallback, low, high)
-    value = tonumber(value)
-    if not value or value ~= value then return fallback end
-    return max(low, min(high, value))
-end
 
-function TWT.initAppearance()
-    if type(TWT_CONFIG.appearance) ~= 'table' then TWT_CONFIG.appearance = {} end
-    local appearance = TWT_CONFIG.appearance
-    for key, fallback in pairs(colorDefaults) do
-        if type(appearance[key]) ~= 'table' then appearance[key] = {} end
-        local color = appearance[key]
-        color.r = numberInRange(color.r, fallback.r, 0, 1)
-        color.g = numberInRange(color.g, fallback.g, 0, 1)
-        color.b = numberInRange(color.b, fallback.b, 0, 1)
-    end
-    local fallback = TWT.classColors[TWT.class] or colorDefaults.text
-    if type(appearance.header) ~= 'table' then appearance.header = {} end
-    appearance.header.r = numberInRange(appearance.header.r, fallback.r, 0, 1)
-    appearance.header.g = numberInRange(appearance.header.g, fallback.g, 0, 1)
-    appearance.header.b = numberInRange(appearance.header.b, fallback.b, 0, 1)
-    appearance.backgroundOpacity = numberInRange(appearance.backgroundOpacity, 1, 0, 1)
-    appearance.barFontSize = floor(numberInRange(appearance.barFontSize, 15, 8, 20) + 0.5)
-    appearance.headerFontSize = floor(numberInRange(appearance.headerFontSize, 12, 8, 24) + 0.5)
-    if type(appearance.classColors) ~= 'boolean' then appearance.classColors = true end
-    if type(appearance.hideHeader) ~= 'boolean' then appearance.hideHeader = false end
-    if not textures[appearance.backgroundTexture] then appearance.backgroundTexture = 'dialog' end
-    if appearance.headerTexture ~= 'status' then appearance.headerTexture = 'smooth' end
-    if appearance.barTexture ~= 'status' then appearance.barTexture = 'smooth' end
-end
 
-local function setTextAppearance(fontString, path, size, color)
-    fontString:SetFont(path, size, 'OUTLINE')
-    fontString:SetHeight(size + 4)
-    fontString:SetTextColor(color.r, color.g, color.b)
-end
 
-function TWT.applyTitleAppearance()
-    local appearance = TWT_CONFIG.appearance
-    if not appearance then return end
-    if TWT.appearanceTitleFont ~= TWT_CONFIG.font or TWT.appearanceTitleSize ~= appearance.headerFontSize then
-        local path = 'Interface\\addons\\TWThreat\\fonts\\' .. TWT_CONFIG.font .. '.ttf'
-        setTextAppearance(_G.TWTMainTitle, path, appearance.headerFontSize, appearance.text)
-        setTextAppearance(_G.TWTMainTankModeWindowTitle, path, appearance.headerFontSize, appearance.text)
-        TWT.appearanceTitleFont, TWT.appearanceTitleSize = TWT_CONFIG.font, appearance.headerFontSize
-    end
-    local color = appearance.text
-    _G.TWTMainTitle:SetTextColor(color.r, color.g, color.b)
-    _G.TWTMainTankModeWindowTitle:SetTextColor(color.r, color.g, color.b)
-end
 
-function TWT.applyBarAppearance(index, data, name)
-    local appearance, bar = TWT_CONFIG.appearance, TWT.barCache[index]
-    local color = appearance.text
-    local path = TWT.lastFontPath
-    if bar.appearanceFontPath ~= path or bar.appearanceFontSize ~= appearance.barFontSize then
-        bar.nameFs:SetFont(path, appearance.barFontSize, 'OUTLINE')
-        bar.tpsFs:SetFont(path, appearance.barFontSize, 'OUTLINE')
-        bar.threatFs:SetFont(path, appearance.barFontSize, 'OUTLINE')
-        bar.percFs:SetFont(path, appearance.barFontSize, 'OUTLINE')
-        bar.nameFs:SetHeight(appearance.barFontSize + 4)
-        bar.tpsFs:SetHeight(appearance.barFontSize + 4)
-        bar.threatFs:SetHeight(appearance.barFontSize + 4)
-        bar.percFs:SetHeight(appearance.barFontSize + 4)
-        bar.appearanceFontPath, bar.appearanceFontSize = path, appearance.barFontSize
-    end
-    bar.nameFs:SetText(name)
-    bar.nameFs:SetTextColor(color.r, color.g, color.b)
-    bar.tpsFs:SetTextColor(color.r, color.g, color.b)
-    bar.threatFs:SetTextColor(color.r, color.g, color.b)
-    bar.percFs:SetTextColor(color.r, color.g, color.b)
-    if bar.appearanceTexture ~= appearance.barTexture then
-        bar.bg:SetTexture(textures[appearance.barTexture].path)
-        if appearance.barTexture == 'smooth' then
-            bar.bg:SetTexCoord(1, 0, 0.1, 1)
-        else
-            bar.bg:SetTexCoord(0, 1, 0, 1)
-        end
-        bar.appearanceTexture = appearance.barTexture
-    end
-    -- The aggro row retains its threat-dependent warning colors.
-    if name == TWT.AGRO then return end
-    if name == TWT.name then
-        color = appearance.ownBar
-        bar.bg:SetVertexColor(color.r, color.g, color.b, 1)
-    else
-        color = appearance.classColors and TWT.classColors[data.class] or appearance.bar
-        color = color or appearance.bar
-        bar.bg:SetVertexColor(color.r, color.g, color.b, 0.9)
-    end
-end
 
-function TWT.refreshAppearanceControls()
+function Module.RefreshAppearanceControls()
     if not built then return end
     syncingControls = true
     local appearance = TWT_CONFIG.appearance
@@ -132,33 +37,6 @@ function TWT.refreshAppearanceControls()
     syncingControls = false
 end
 
-function TWT.applyAppearance()
-    local appearance = TWT_CONFIG.appearance
-    local background = appearance.background
-    if TWT.appliedBackgroundTexture ~= appearance.backgroundTexture then
-        local backdrop = { bgFile = textures[appearance.backgroundTexture].path, tile = false }
-        _G.TWTMain:SetBackdrop(backdrop)
-        _G.TWTMainTankModeWindow:SetBackdrop(backdrop)
-        TWT.appliedBackgroundTexture = appearance.backgroundTexture
-    end
-    -- One background owns opacity; overlapping layers would darken translucent colors.
-    _G.TWTMainBarsBG:Hide()
-    _G.TWTMain:SetBackdropColor(background.r, background.g, background.b, appearance.backgroundOpacity)
-    _G.TWTMainTankModeWindow:SetBackdropColor(background.r, background.g, background.b, appearance.backgroundOpacity)
-    local header = appearance.header
-    _G.TWTMainTitleBG:SetTexture(textures[appearance.headerTexture].path)
-    _G.TWTMainTankModeWindowTitleBG:SetTexture(textures[appearance.headerTexture].path)
-    _G.TWTMainTitleBG:SetVertexColor(header.r, header.g, header.b)
-    _G.TWTMainTankModeWindowTitleBG:SetVertexColor(header.r, header.g, header.b)
-    _G.TWTMainTankModeWindowTitleBG:SetHeight(TWT.tankTitleHeight())
-    local color = appearance.text
-    _G.TWTMainNameLabel:SetTextColor(color.r, color.g, color.b)
-    _G.TWTMainTPSLabel:SetTextColor(color.r, color.g, color.b)
-    _G.TWTMainThreatLabel:SetTextColor(color.r, color.g, color.b)
-    _G.TWTMainPercLabel:SetTextColor(color.r, color.g, color.b)
-    TWT.applyTitleAppearance()
-    TWT.refreshAppearanceControls()
-end
 
 local function refreshAppearance(resize)
     if resize then TWT.applyWindowDimensions() end
@@ -296,7 +174,7 @@ local function showPage(index)
     end
 end
 
-function TWT.buildAppearanceSettings()
+function Module.BuildAppearanceSettings()
     if built then return end
     local parent = _G.TWTMainSettingsTab4
     local titles = { 'Window', 'Bars & text' }
