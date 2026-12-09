@@ -1,81 +1,83 @@
 local _G = _G or getfenv()
-local TWT = _G.TWT
-TWT.Core.Commands = {}
-local Module = TWT.Core.Commands
+local Module = {}
+_G.TWT.Core.Commands = Module
+local dependencies, settings, runtime, twtprint, twtdebug
+function Module.Bind(value)
+ dependencies, settings, runtime = value, value.settings, value.state
+ twtprint, twtdebug = value.diagnostics.Print, value.diagnostics.Debug
+end
 local __substr = string.sub
-local twtprint = TWT.Diagnostics.Print
-local twtdebug = TWT.Diagnostics.Debug
 
 function Module.Register()
     SLASH_TWT1 = "/twt"
     SlashCmdList["TWT"] = function(cmd)
         if cmd then
             if __substr(cmd, 1, 4) == 'show' then
-                TWT_CONFIG.visible = true
-                TWT.autoShowSuppressed = false
-                TWT.applyVisibility()
+                settings.Set('visible', true)
+                runtime.autoShowSuppressed = false
+                dependencies.visibility.ApplyVisibility()
                 return true
             end
             if __substr(cmd, 1, 4) == 'hide' then
-                TWT_CONFIG.visible = false
-                TWT.autoShowSuppressed = true
-                TWT.applyVisibility()
+                settings.Set('visible', false)
+                runtime.autoShowSuppressed = true
+                dependencies.visibility.ApplyVisibility()
                 return true
             end
             if __substr(cmd, 1, 6) == 'toggle' then
-                if TWT_CONFIG.visible then
-                    TWT_CONFIG.visible = false
-                    TWT.autoShowSuppressed = true
+                if settings.Get().visible then
+                    settings.Set('visible', false)
+                    runtime.autoShowSuppressed = true
                 else
-                    TWT_CONFIG.visible = true
-                    TWT.autoShowSuppressed = false
+                    settings.Set('visible', true)
+                    runtime.autoShowSuppressed = false
                 end
-                TWT.applyVisibility()
+                dependencies.visibility.ApplyVisibility()
                 return true
             end
             if __substr(cmd, 1, 8) == 'settings' then
-                TWTSettingsToggle_OnClick()
+                dependencies.settingsController.TWTSettingsToggle_OnClick()
                 return true
             end
             if __substr(cmd, 1, 8) == 'tankmode' then
-                if TWT_CONFIG.tankMode then
+                if settings.Get().tankMode then
                     twtprint('Tank Mode is already enabled.')
                     return false
                 else
-                    TWT_CONFIG.tankMode = true
+                    settings.Set('tankMode', true)
                     twtprint('Tank Mode enabled.')
                 end
                 return true
             end
             if __substr(cmd, 1, 6) == 'skeram' then
-                if TWT_CONFIG.skeram then
-                    TWT_CONFIG.skeram = false
+                if settings.Get().skeram then
+                    settings.Set('skeram', false)
                     twtprint('Skeram module disabled.')
                     return true
                 end
-                TWT_CONFIG.skeram = true
+                settings.Set('skeram', true)
                 twtprint('Skeram module enabled.')
                 return true
             end
             if __substr(cmd, 1, 5) == 'debug' then
-                if TWT_CONFIG.debug then
-                    TWT_CONFIG.debug = false
-                    _G['pps']:Hide()
+                if settings.Get().debug then
+                    settings.Set('debug', false)
+                    dependencies.screen.SetDebugVisible(false)
                     twtprint('Debugging disabled')
                     return true
                 end
-                TWT_CONFIG.debug = true
-                _G['pps']:Show()
+                settings.Set('debug', true)
+                dependencies.screen.SetDebugVisible(true)
                 twtdebug('Debugging enabled')
                 return true
             end
 
             if __substr(cmd, 1, 3) == 'who' then
-                TWT.queryWho()
+                dependencies.messages.QueryWho()
                 return true
             end
 
-            twtprint(TWT.addonName .. ' |cffabd473v' .. TWT.addonVer .. '|cffffffff available commands:')
+            twtprint(dependencies.identity.addonName .. ' |cffabd473v' .. dependencies.identity.version .. '|cffffffff available commands:')
             twtprint('/twt show - shows the main window (also /twtshow)')
             twtprint('/twt hide - hides the main window')
             twtprint('/twt toggle - show/hide the main window')
@@ -86,21 +88,21 @@ function Module.Register()
     SLASH_TWTSHOW1 = "/twtshow"
     SlashCmdList["TWTSHOW"] = function(cmd)
         if cmd then
-            TWT_CONFIG.visible = true
-            TWT.autoShowSuppressed = false
-            TWT.applyVisibility()
+            settings.Set('visible', true)
+            runtime.autoShowSuppressed = false
+            dependencies.visibility.ApplyVisibility()
         end
     end
 
     SLASH_TWTDEBUG1 = "/twtdebug"
     SlashCmdList["TWTDEBUG"] = function(cmd)
         if cmd then
-            if TWT_CONFIG.debug then
-                TWT_CONFIG.debug = false
+            if settings.Get().debug then
+                settings.Set('debug', false)
                 twtprint('Debugging disabled')
                 return true
             end
-            TWT_CONFIG.debug = true
+            settings.Set('debug', true)
             twtdebug('Debugging enabled')
             return true
         end

@@ -475,7 +475,7 @@
             <OnDragStop>
                 this:StopMovingOrSizing();
                 this.isMoving = false;
-                TWT_CONFIG.windowPoint[4], TWT_CONFIG.windowPoint[5] = this:GetCenter()
+                TWT.saveWindowPoint(this:GetCenter())
             </OnDragStop>
         </Scripts>
         <Frames>

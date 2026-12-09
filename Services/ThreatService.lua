@@ -81,6 +81,10 @@ function ThreatService.Create(state, dependencies)
         Wipe = ThreatService.Wipe,
     }
     local sortCache = {}
+    function service.GetState() return state end
+    function service.SetTankName(name) state.tankName = name end
+    function service.SetRole(name, texture) state.roles[name] = texture end
+    function service.SetRelay(enabled, targets) state.shouldRelay, state.relayTo = enabled, targets end
 
     function service.ResetThreats()
         clearTable(state.threats)

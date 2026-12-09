@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0-dev.4
+
+- Complete ownership boundaries for target actions, saved settings, peer data and window presentation.
+- Keep indicators and warning decisions independent of bar rendering, with the same visibility, polling and legacy message behavior.
+
 ## 1.4.0-dev.3
 
 - Separate startup/settings, threat data processing and UI responsibilities while preserving appearance and behavior.

@@ -1,19 +1,18 @@
-local _G = _G or getfenv()
-local TWT = _G.TWT
-TWT.Features.VisibilityController = {}
-local Module = TWT.Features.VisibilityController
-
+local globals = _G or getfenv()
+local Module = {}
+globals.TWT.Features.VisibilityController = Module
+local dependencies
+function Module.Bind(value) dependencies = value end
 function Module.ApplyVisibility()
-    if not TWT_CONFIG then return end
-    local inCombat = UnitAffectingCombat('player')
-    local grouped = GetNumRaidMembers() > 0 or GetNumPartyMembers() > 0
-    local preview = TWT.Features.ThreatScreen.IsSettingsVisible() and not inCombat
-    local hidden = not preview and ((TWT_CONFIG.hideOOC and not inCombat)
-            or (TWT_CONFIG.hideOutOfGroup and not grouped))
-    local visible = preview or TWT_CONFIG.visible
-            or (TWT_CONFIG.showInCombat and inCombat and not TWT.autoShowSuppressed)
-    TWT.Features.ThreatScreen.SetMainVisible(visible and not hidden)
+    local config = dependencies.settings.Get()
+    if not config then return end
+    local inCombat = dependencies.client.UnitAffectingCombat('player')
+    local grouped = dependencies.client.GetNumRaidMembers() > 0 or dependencies.client.GetNumPartyMembers() > 0
+    local preview = dependencies.settingsScreen.IsVisible() and not inCombat
+    local hidden = not preview and ((config.hideOOC and not inCombat) or (config.hideOutOfGroup and not grouped))
+    local visible = preview or config.visible or (config.showInCombat and inCombat and not dependencies.state.autoShowSuppressed)
+    dependencies.screen.SetMainVisible(visible and not hidden)
     local count = 0
-    for _ in next, TWT.tankModeThreats do count = count + 1 end
-    TWT.Features.ThreatScreen.SetTankVisible(TWT_CONFIG.tankMode and count > 1 and not hidden)
+    for _ in next, dependencies.threat.GetState().tankModeThreats do count=count+1 end
+    dependencies.screen.SetTankVisible(config.tankMode and count>1 and not hidden)
 end

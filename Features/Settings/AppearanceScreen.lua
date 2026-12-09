@@ -4,20 +4,19 @@ TWT.Features.AppearanceScreen = {}
 local Module = TWT.Features.AppearanceScreen
 
 local floor = math.floor
-local textures = TWT.AppearanceConstants.Textures
+local textures, getSettings, actions, getWindowSize, getParent
 local controls, pages, pageButtons = {}, {}, {}
 local built, syncingControls = false, false
 local colorPickerOwner
 
-
-
-
-
-
+function Module.Bind(dependencies)
+    textures, getSettings, actions = dependencies.textures, dependencies.getSettings, dependencies.actions
+    getWindowSize, getParent = dependencies.getWindowSize, dependencies.getParent
+end
 function Module.RefreshAppearanceControls()
     if not built then return end
     syncingControls = true
-    local appearance = TWT_CONFIG.appearance
+    local appearance = getSettings().appearance
     for key, control in pairs(controls) do
         local value = appearance[key]
         if control.colorSwatch then
@@ -27,8 +26,8 @@ function Module.RefreshAppearanceControls()
         elseif control.isCheckbox then
             control:SetChecked(value)
         elseif control.isSlider then
-            if key == 'windowWidth' then value = _G.TWTMain:GetWidth() end
-            if key == 'windowHeight' then value = _G.TWTMain:GetHeight() end
+            if key == 'windowWidth' then value = getWindowSize() end
+            if key == 'windowHeight' then local width; width, value = getWindowSize() end
             control:SetValue(value)
             local displayed = floor(value * control.displayMultiplier + 0.5)
             control.valueLabel:SetText(control.labelText .. ': ' .. displayed .. control.suffix)
@@ -38,15 +37,9 @@ function Module.RefreshAppearanceControls()
 end
 
 
-local function refreshAppearance(resize)
-    if resize then TWT.applyWindowDimensions() end
-    TWT.updateUI('appearance')
-    TWT.applyAppearance()
-end
-
 local function openColorPicker()
     local key = this.appearanceKey
-    local color = TWT_CONFIG.appearance[key]
+    local color = getSettings().appearance[key]
     local red, green, blue = color.r, color.g, color.b
     ColorPickerFrame:Hide()
     ColorPickerFrame.func, ColorPickerFrame.cancelFunc = nil, nil
@@ -56,12 +49,10 @@ local function openColorPicker()
     ColorPickerFrame.previousValues = { red, green, blue }
     ColorPickerFrame:SetColorRGB(red, green, blue)
     local changed = function()
-        color.r, color.g, color.b = ColorPickerFrame:GetColorRGB()
-        refreshAppearance()
+        actions.SetAppearanceColor(key, ColorPickerFrame:GetColorRGB())
     end
     local cancelled = function()
-        color.r, color.g, color.b = red, green, blue
-        refreshAppearance()
+        actions.SetAppearanceColor(key, red, green, blue)
     end
     colorPickerOwner = { changed = changed, cancelled = cancelled }
     ColorPickerFrame.func, ColorPickerFrame.cancelFunc = changed, cancelled
@@ -108,16 +99,7 @@ local function createSlider(parent, key, label, y, low, high, step, multiplier, 
         local key = this.appearanceKey
         local value = this:GetValue()
         if key ~= 'backgroundOpacity' then value = floor(value + 0.5) end
-        if key == 'windowWidth' then
-            TWT.setWindowSize(value, _G.TWTMain:GetHeight())
-            return
-        elseif key == 'windowHeight' then
-            TWT.setWindowSize(_G.TWTMain:GetWidth(), value)
-            return
-        else
-            TWT_CONFIG.appearance[key] = value
-        end
-        refreshAppearance(key == 'barFontSize' or key == 'headerFontSize')
+        actions.SetAppearance(key, value)
     end)
     controls[key] = slider
 end
@@ -137,8 +119,7 @@ local function createCheckbox(parent, key, label, y)
     text:SetWidth(240)
     checkbox.appearanceKey, checkbox.isCheckbox = key, true
     checkbox:SetScript('OnClick', function()
-        TWT_CONFIG.appearance[this.appearanceKey] = this:GetChecked() and true or false
-        refreshAppearance(this.appearanceKey == 'hideHeader')
+        actions.SetAppearance(this.appearanceKey, this:GetChecked() and true or false)
     end)
     controls[key] = checkbox
 end
@@ -151,13 +132,12 @@ local function createTextureChoice(parent, key, label, y, choices)
     button:SetPoint('TOPRIGHT', parent, 'TOPRIGHT', -14, -y)
     button.appearanceKey, button.choices = key, choices
     button:SetScript('OnClick', function()
-        local current, nextIndex = TWT_CONFIG.appearance[this.appearanceKey], 1
+        local current, nextIndex = getSettings().appearance[this.appearanceKey], 1
         for index, key in ipairs(this.choices) do
             if key == current then nextIndex = index + 1 end
         end
         if nextIndex > table.getn(this.choices) then nextIndex = 1 end
-        TWT_CONFIG.appearance[this.appearanceKey] = this.choices[nextIndex]
-        refreshAppearance()
+        actions.SetAppearance(this.appearanceKey, this.choices[nextIndex])
     end)
     controls[key] = button
 end
@@ -176,7 +156,7 @@ end
 
 function Module.BuildAppearanceSettings()
     if built then return end
-    local parent = _G.TWTMainSettingsTab4
+    local parent = getParent()
     local titles = { 'Window', 'Bars & text' }
     for index = 1, 2 do
         local page = CreateFrame('Frame', 'TWTAppearancePage' .. index, parent)
@@ -231,11 +211,9 @@ function Module.BuildAppearanceSettings()
             ColorPickerFrame.func, ColorPickerFrame.cancelFunc = nil, nil
             colorPickerOwner = nil
         end
-        TWT_CONFIG.appearance = nil
-        TWT.initAppearance()
-        refreshAppearance(true)
+        actions.ResetAppearance()
     end)
     built = true
-    TWT.refreshAppearanceControls()
+    Module.RefreshAppearanceControls()
     showPage(1)
 end

@@ -4,7 +4,17 @@ TWT.Core.Settings = {}
 local Module = TWT.Core.Settings
 
 local floor, min, max = math.floor, math.min, math.max
-local textures, colorDefaults = TWT.AppearanceConstants.Textures, TWT.AppearanceConstants.Colors
+local textures, colorDefaults, minBars, classColor
+
+function Module.Bind(dependencies)
+    textures, colorDefaults = dependencies.textures, dependencies.colorDefaults
+    minBars = dependencies.minBars
+    classColor = dependencies.classColor or colorDefaults.text
+end
+
+function Module.SetUnit(id, guid)
+    TWT_CONFIG.units[id] = guid
+end
 
 local function numberInRange(value, fallback, low, high)
     value = tonumber(value)
@@ -37,7 +47,7 @@ function Module.Initialize(defaultWindowPoint)
     TWT_CONFIG.hideOutOfGroup = TWT_CONFIG.hideOutOfGroup or false
     TWT_CONFIG.font = TWT_CONFIG.font or 'Roboto'
     TWT_CONFIG.barHeight = TWT_CONFIG.barHeight or 20
-    TWT_CONFIG.visibleBars = TWT_CONFIG.visibleBars or TWT.minBars
+    TWT_CONFIG.visibleBars = TWT_CONFIG.visibleBars or minBars
     TWT_CONFIG.fullScreenGlow = TWT_CONFIG.fullScreenGlow or false
     TWT_CONFIG.aggroSound = TWT_CONFIG.aggroSound or false
     TWT_CONFIG.aggroThreshold = TWT_CONFIG.aggroThreshold or 85
@@ -56,7 +66,6 @@ function Module.Initialize(defaultWindowPoint)
 
     TWT_CONFIG.debug = TWT_CONFIG.debug or false
     TWT_CONFIG.units = TWT_CONFIG.units or {}
-    TWT.units = TWT_CONFIG.units
     for _, key in {'windowWidth', 'windowHeight'} do
         if type(TWT_CONFIG[key]) ~= 'number' or TWT_CONFIG[key] ~= TWT_CONFIG[key] then
             TWT_CONFIG[key] = nil
@@ -74,7 +83,7 @@ function Module.InitializeAppearance()
         color.g = numberInRange(color.g, fallback.g, 0, 1)
         color.b = numberInRange(color.b, fallback.b, 0, 1)
     end
-    local fallback = TWT.classColors[TWT.class] or colorDefaults.text
+    local fallback = classColor
     if type(appearance.header) ~= 'table' then appearance.header = {} end
     appearance.header.r = numberInRange(appearance.header.r, fallback.r, 0, 1)
     appearance.header.g = numberInRange(appearance.header.g, fallback.g, 0, 1)
@@ -87,4 +96,64 @@ function Module.InitializeAppearance()
     if not textures[appearance.backgroundTexture] then appearance.backgroundTexture = 'dialog' end
     if appearance.headerTexture ~= 'status' then appearance.headerTexture = 'smooth' end
     if appearance.barTexture ~= 'status' then appearance.barTexture = 'smooth' end
+end
+
+function Module.Get(key)
+    if key then return TWT_CONFIG[key] end
+    return TWT_CONFIG
+end
+
+function Module.Set(key, value)
+    TWT_CONFIG[key] = value
+    return value
+end
+
+-- Checkbox policies are separate from raw writes: legacy commands intentionally
+-- do not apply the checkbox's coupled-option changes.
+function Module.ApplyOptionPolicy(key)
+    if key == 'tankMode' and TWT_CONFIG.tankMode then
+        TWT_CONFIG.fullScreenGlow = false
+        TWT_CONFIG.aggroSound = false
+    elseif key == 'percPFUItop' then
+        TWT_CONFIG.percPFUIbottom = false
+    elseif key == 'percPFUIbottom' then
+        TWT_CONFIG.percPFUItop = false
+    end
+end
+
+function Module.SetOption(key, value)
+    Module.Set(key, value)
+    Module.ApplyOptionPolicy(key)
+end
+
+function Module.SetWindowSize(width, height)
+    if type(width) == 'number' and width == width then
+        TWT_CONFIG.windowWidth = max(190, min(800, width))
+    end
+    if type(height) == 'number' and height == height then
+        TWT_CONFIG.windowHeight = max(80, min(600, height))
+    end
+end
+
+function Module.SetWindowCenter(x, y)
+    TWT_CONFIG.windowPoint[4], TWT_CONFIG.windowPoint[5] = x, y
+end
+
+function Module.SetLayout(barHeight, visibleBars)
+    if barHeight ~= nil then TWT_CONFIG.barHeight = barHeight end
+    if visibleBars ~= nil then TWT_CONFIG.visibleBars = visibleBars end
+end
+
+function Module.SetAppearance(key, value)
+    TWT_CONFIG.appearance[key] = value
+end
+
+function Module.SetAppearanceColor(key, red, green, blue)
+    local color = TWT_CONFIG.appearance[key]
+    color.r, color.g, color.b = red, green, blue
+end
+
+function Module.ResetAppearance()
+    TWT_CONFIG.appearance = nil
+    Module.InitializeAppearance()
 end

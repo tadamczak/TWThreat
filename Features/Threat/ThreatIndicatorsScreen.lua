@@ -1,9 +1,18 @@
 local _G = _G or getfenv()
-local TWT = _G.TWT
-TWT.Features.IndicatorsScreen = {}
-local Module = TWT.Features.IndicatorsScreen
-local __lower = string.lower
-local __char = string.char
+local Module = {}
+_G.TWT.Features.IndicatorsScreen = Module
+local settings, state, format, client
+local view = { targetFrameVisible = false, PFUItargetFrameVisible = false }
+function Module.Bind(dependencies)
+    settings, state, format, client = dependencies.settings, dependencies.state, dependencies.format, dependencies.client
+end
+function Module.GetViewState() return view end
+function Module.GetTargetVisibility() return view.targetFrameVisible, view.PFUItargetFrameVisible end
+function Module.InitializePresentation()
+    _G.TWTFullScreenGlowTexture:SetWidth(GetScreenWidth())
+    _G.TWTFullScreenGlowTexture:SetHeight(GetScreenHeight())
+    _G.TWThreatDisplayTarget:SetScale(UIParent:GetScale())
+end
 
 function Module.SynchronizeScale()
     if UIParent:GetScale() ~= _G.TWThreatDisplayTarget:GetScale() then
@@ -17,60 +26,63 @@ end
 
 function Module.CheckTargetFrames()
     if _G['TargetFrame']:IsVisible() ~= nil then
-        TWT.targetFrameVisible = true
+        view.targetFrameVisible = true
     else
-        TWT.targetFrameVisible = false
+        view.targetFrameVisible = false
     end
 
     if _G['pfTarget'] and _G['pfTarget']:IsVisible() ~= nil then
-        TWT.PFUItargetFrameVisible = true
+        view.PFUItargetFrameVisible = true
     else
-        TWT.PFUItargetFrameVisible = false
+        view.PFUItargetFrameVisible = false
     end
 end
 
-function Module.UpdateTargetFrameThreatIndicators(perc)
-
-    if TWT_CONFIG.fullScreenGlow then
+function Module.PrepareGlowVisibility()
+    local config = settings.Get()
+    if config.fullScreenGlow then
         _G['TWTFullScreenGlow']:Show()
     else
         _G['TWTFullScreenGlow']:Hide()
     end
+end
+
+function Module.UpdateTargetFrameThreatIndicators(perc)
+    local config = settings.Get()
 
     if perc == -1 then
-        TWT.updateTitleBarText()
         _G['TWThreatDisplayTarget']:Hide()
         _G['TWThreatDisplayTargetPFUI']:Hide()
 
-        --TWT.hideThreatFrames()
+        -- Main-row visibility is coordinated by the presentation controller.
 
         return false
     end
 
-    if not TWT_CONFIG.glow and not TWT_CONFIG.perc and not TWT.targetFrameVisible then
+    if not config.glow and not config.perc and not view.targetFrameVisible then
         _G['TWThreatDisplayTarget']:Hide()
     end
 
-    if not TWT_CONFIG.glowPFUI and not TWT_CONFIG.percPFUI and not TWT.PFUItargetFrameVisible then
+    if not config.glowPFUI and not config.percPFUI and not view.PFUItargetFrameVisible then
         _G['TWThreatDisplayTargetPFUI']:Hide()
     end
 
-    if not TWT.targetFrameVisible and not TWT.PFUItargetFrameVisible then
+    if not view.targetFrameVisible and not view.PFUItargetFrameVisible then
         return false
     end
 
-    if TWT.targetFrameVisible then
+    if view.targetFrameVisible then
         _G['TWThreatDisplayTarget']:Show()
     end
-    if TWT.PFUItargetFrameVisible then
+    if view.PFUItargetFrameVisible then
         _G['TWThreatDisplayTargetPFUI']:Show()
     end
 
-    perc = TWT.round(perc)
+    perc = format.Round(perc)
 
-    if TWT_CONFIG.glow then
+    if config.glow then
 
-        local unitClassification = UnitClassification('target')
+        local unitClassification = client.GetTargetClassification()
         if unitClassification == 'worldboss' then
             unitClassification = 'elite'
         end
@@ -88,7 +100,7 @@ function Module.UpdateTargetFrameThreatIndicators(perc)
         _G['TWThreatDisplayTargetGlow']:Hide()
     end
 
-    if TWT_CONFIG.glowPFUI and _G['pfTarget'] then
+    if config.glowPFUI and _G['pfTarget'] then
 
         if perc >= 0 and perc < 50 then
             _G['TWThreatDisplayTargetPFUIGlow']:SetVertexColor(perc / 50, 1, 0, perc / 50)
@@ -101,9 +113,9 @@ function Module.UpdateTargetFrameThreatIndicators(perc)
         _G['TWThreatDisplayTargetPFUIGlow']:Hide()
     end
 
-    if TWT_CONFIG.perc then
+    if config.perc then
 
-        if TWT_CONFIG.tankMode then
+        if config.tankMode then
             _G['TWThreatDisplayTargetNumericBG']:SetPoint('TOPLEFT', 24, -7)
             _G['TWThreatDisplayTargetNumericBG']:SetWidth(79)
             _G['TWThreatDisplayTargetNumericBorder']:SetPoint('TOPLEFT', 20, -3)
@@ -123,12 +135,12 @@ function Module.UpdateTargetFrameThreatIndicators(perc)
 
         local tankModePerc = 0
 
-        local thirdEntry = TWT.cachedSort and TWT.cachedSort[3]
+        local thirdEntry = state.cachedSort and state.cachedSort[3]
 
-        if TWT_CONFIG.tankMode and thirdEntry then
+        if config.tankMode and thirdEntry then
             local second = ''
-            tankModePerc = TWT.round(thirdEntry.perc)
-            second = TWT.unitNameForTitle(thirdEntry.name, 6) .. ' ' .. tankModePerc .. '%'
+            tankModePerc = format.Round(thirdEntry.perc)
+            second = format.UnitNameForTitle(thirdEntry.name, 6) .. ' ' .. tankModePerc .. '%'
             if second ~= '' then
                 _G['TWThreatDisplayTargetNumericPerc']:SetText(second)
             else
@@ -157,14 +169,14 @@ function Module.UpdateTargetFrameThreatIndicators(perc)
         _G['TWThreatDisplayTargetNumericBorder']:Hide()
     end
 
-    if TWT_CONFIG.percPFUI and _G['pfTarget'] then
+    if config.percPFUI and _G['pfTarget'] then
 
         local offset = 0
-        if TWT_CONFIG.percPFUIbottom then
+        if config.percPFUIbottom then
             offset = -_G['pfTarget']:GetHeight() - 32 / 2
         end
 
-        if TWT_CONFIG.tankMode then
+        if config.tankMode then
             _G['TWThreatDisplayTargetPFUINumericBG']:SetPoint('TOPLEFT', 0, 18 + offset)
             _G['TWThreatDisplayTargetPFUINumericBG']:SetWidth(76)
             _G['TWThreatDisplayTargetPFUINumericBorder']:SetPoint('TOPLEFT', -6, 19 + offset)
@@ -182,12 +194,12 @@ function Module.UpdateTargetFrameThreatIndicators(perc)
 
         local tankModePerc = 0
 
-        local thirdEntry = TWT.cachedSort and TWT.cachedSort[3]
+        local thirdEntry = state.cachedSort and state.cachedSort[3]
 
-        if TWT_CONFIG.tankMode and thirdEntry then
+        if config.tankMode and thirdEntry then
             local second = ''
-            tankModePerc = TWT.round(thirdEntry.perc)
-            second = TWT.unitNameForTitle(thirdEntry.name, 6) .. ' ' .. tankModePerc .. '%'
+            tankModePerc = format.Round(thirdEntry.perc)
+            second = format.UnitNameForTitle(thirdEntry.name, 6) .. ' ' .. tankModePerc .. '%'
             if second ~= '' then
                 _G['TWThreatDisplayTargetPFUINumericPerc']:SetText(second)
             else
@@ -218,51 +230,36 @@ function Module.UpdateTargetFrameThreatIndicators(perc)
 
 end
 
-function Module.UpdateWarnings(name, data)
-    if UnitName('target') ~= 'The Prophet Skeram' then
-        if name == __char(77) .. __lower(__char(79, 77, 79)) and data.perc >= 95 then
-            _G['TWTWarningText']:SetText("- STOP DPS " .. __char(77) .. __lower(__char(79, 77, 79)) .. " -");
-            _G['TWTWarning']:Show()
-        else
-            _G['TWTWarning']:Hide()
-        end
-    end
-
-    if TWT_CONFIG.aggroSound and data.perc >= TWT_CONFIG.aggroThreshold and time() - TWT.lastAggroWarningSoundTime > 5
-            and not TWT_CONFIG.fullScreenGlow then
-        PlaySoundFile('Interface\\addons\\TWThreat\\sounds\\warn.ogg')
-        TWT.lastAggroWarningSoundTime = time()
-    end
-
-    if TWT_CONFIG.fullScreenGlow and data.perc >= TWT_CONFIG.aggroThreshold and time() - TWT.lastAggroWarningGlowTime > 5 then
-        TWT.glowFader:Show()
-        TWT.lastAggroWarningGlowTime = time()
-        if TWT_CONFIG.aggroSound then
-            PlaySoundFile('Interface\\addons\\TWThreat\\sounds\\warn.ogg')
-        end
-    end
-
+function Module.ShowWarning(text)
+    _G.TWTWarningText:SetText(text)
+    _G.TWTWarning:Show()
 end
 
-function Module.CreateAnimator()
-    TWT.glowFader = CreateFrame('Frame')
-    TWT.glowFader:Hide()
+function Module.PlayWarningSound()
+    PlaySoundFile('Interface\\addons\\TWThreat\\sounds\\warn.ogg')
+end
 
-    TWT.glowFader:SetScript("OnShow", function()
-        this.startTime = GetTime() - 1
+function Module.StartGlow() view.glowFader:Show() end
+
+function Module.CreateAnimator()
+    view.glowFader = CreateFrame('Frame')
+    view.glowFader:Hide()
+
+    view.glowFader:SetScript("OnShow", function()
+        this.startTime = client.GetTime() - 1
         this.dir = 10
         _G['TWTFullScreenGlow']:SetAlpha(0.01)
         _G['TWTFullScreenGlow']:Show()
     end)
-    TWT.glowFader:SetScript("OnHide", function()
-        this.startTime = GetTime()
+    view.glowFader:SetScript("OnHide", function()
+        this.startTime = client.GetTime()
     end)
-    TWT.glowFader:SetScript("OnUpdate", function()
+    view.glowFader:SetScript("OnUpdate", function()
         local plus = 0.04
-        local gt = GetTime() * 1000
+        local gt = client.GetTime() * 1000
         local st = (this.startTime + plus) * 1000
         if gt >= st then
-            this.startTime = GetTime()
+            this.startTime = client.GetTime()
 
             if _G['TWTFullScreenGlow']:GetAlpha() >= 0.6 then
                 this.dir = -1
@@ -271,7 +268,7 @@ function Module.CreateAnimator()
             _G['TWTFullScreenGlow']:SetAlpha(_G['TWTFullScreenGlow']:GetAlpha() + 0.03 * this.dir)
 
             if _G['TWTFullScreenGlow']:GetAlpha() <= 0 then
-                TWT.glowFader:Hide()
+                view.glowFader:Hide()
             end
 
 

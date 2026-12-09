@@ -1,27 +1,117 @@
 local _G = _G or getfenv()
-local TWT = _G.TWT
-TWT.Features.ThreatScreen = {}
-local Module = TWT.Features.ThreatScreen
-local __repeat = string.rep
-local __strlen = string.len
-local __substr = string.sub
-local twtdebug = TWT.Diagnostics.Debug
+local Module = {}
+_G.TWT.Features.ThreatScreen = Module
+local settings, state, constants, format, skins, client
+local syncHeightSlider
+local view = { windowWidth = 300, nameLimit = 30, barCache = {}, threatsFrames = {} }
+local __repeat, __strlen, __substr = string.rep, string.len, string.sub
 
-function Module.IsSettingsVisible()
-    return _G.TWTMainSettings:IsVisible()
+function Module.Bind(dependencies)
+    settings, state, constants = dependencies.settings, dependencies.state, dependencies.constants
+    format, skins, client = dependencies.format, dependencies.skins, dependencies.client
+    syncHeightSlider = dependencies.syncHeightSlider
 end
+
+function Module.GetViewState() return view end
+function Module.GetWindowWidth() return view.windowWidth end
+function Module.GetNameLimit() return view.nameLimit end
+function Module.GetBar(index) return view.barCache[index] end
+function Module.GetAnimator() return view.barAnimator end
+function Module.GetWindowSize() return _G.TWTMain:GetWidth(), _G.TWTMain:GetHeight() end
+
+function Module.SetFrameLevels()
+    _G.TWTMain:SetFrameLevel(50)
+    local children = { _G.TWTMain:GetChildren() }
+    for _, child in pairs(children) do child:SetFrameLevel(51) end
+end
+
+function Module.SetLockTexture(locked)
+    _G.TWTMainLockButton:SetNormalTexture('Interface\\addons\\TWThreat\\images\\icon_' .. (locked and 'locked' or 'unlocked'))
+end
+
+function Module.InitializePresentation()
+    local config = settings.Get()
+    Module.SetLockTexture(config.lock)
+    _G.TWTMain:SetHeight(config.barHeight * config.visibleBars + (config.labelRow and 40 or 20))
+    local color = constants.classColors[state.class]
+    _G.TWTMainTitleBG:SetVertexColor(color.r, color.g, color.b)
+    _G.TWTMainTankModeWindowTitleBG:SetVertexColor(color.r, color.g, color.b)
+end
+
+function Module.SetLabelsVisible()
+    local config = settings.Get()
+    if config.labelRow then
+        _G.TWTMainBarsBG:SetPoint('TOPLEFT', 1, -40)
+        _G.TWTMainNameLabel:Show()
+    else
+        _G.TWTMainBarsBG:SetPoint('TOPLEFT', 1, -20)
+        _G.TWTMainNameLabel:Hide()
+        _G.TWTMainTPSLabel:Hide()
+        _G.TWTMainThreatLabel:Hide()
+        _G.TWTMainPercLabel:Hide()
+    end
+end
+
+function Module.SetStickControlsVisible(visible)
+    for _, side in {'Top', 'Right', 'Bottom', 'Left'} do
+        local button = _G['TWTMainTankModeWindowStick' .. side .. 'Button']
+        if visible then button:Show() else button:Hide() end
+    end
+end
+
+function Module.ApplyTankStick(to)
+    local config = settings.Get()
+    to = to or config.tankModeStick
+    if to == 'Top' then
+        _G.TWTMainTankModeWindow:ClearAllPoints()
+        _G.TWTMainTankModeWindow:SetPoint('BOTTOMLEFT', _G.TWTMain, 'TOPLEFT', 0, 1)
+    elseif to == 'Right' then
+        _G.TWTMainTankModeWindow:ClearAllPoints()
+        _G.TWTMainTankModeWindow:SetPoint('TOPLEFT', _G.TWTMain, 'TOPRIGHT', 1, 0)
+    elseif to == 'Bottom' then
+        _G.TWTMainTankModeWindow:ClearAllPoints()
+        _G.TWTMainTankModeWindow:SetPoint('TOPLEFT', _G.TWTMain, 'BOTTOMLEFT', 0, -1)
+    elseif to == 'Left' then
+        _G.TWTMainTankModeWindow:ClearAllPoints()
+        _G.TWTMainTankModeWindow:SetPoint('TOPRIGHT', _G.TWTMain, 'TOPLEFT', -1, 0)
+    end
+end
+
+function Module.SetScalePreservingPosition(scale)
+    local x, y = _G.TWTMain:GetLeft(), _G.TWTMain:GetTop()
+    local sx, sy = _G.TWTMainTankModeWindow:GetLeft(), _G.TWTMainTankModeWindow:GetTop()
+    local s, ss = _G.TWTMain:GetEffectiveScale(), _G.TWTMainTankModeWindow:GetEffectiveScale()
+    local posX, posY, sposX, sposY
+    if x and y and s then posX, posY = x * s, y * s end
+    if sx and sy and ss then sposX, sposY = sx * ss, sy * ss end
+    _G.TWTMain:SetScale(scale)
+    _G.TWTMainTankModeWindow:SetScale(scale)
+    s, ss = _G.TWTMain:GetEffectiveScale(), _G.TWTMainTankModeWindow:GetEffectiveScale()
+    posX, posY, sposX, sposY = posX / s, posY / s, sposX / ss, sposY / ss
+    _G.TWTMain:ClearAllPoints()
+    _G.TWTMainTankModeWindow:ClearAllPoints()
+    _G.TWTMain:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', posX, posY)
+    _G.TWTMainTankModeWindow:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', sposX, sposY)
+end
+
+function Module.BeginResize() _G.TWTMain:SetAlpha(0.4) end
 
 function Module.DefaultWindowPoint()
     return {"CENTER", "UIParent", "BOTTOMLEFT", unpack({UIParent:GetCenter()})}
 end
 
 function Module.RestoreWindowPoint()
+    local config = settings.Get()
     _G.TWTMain:ClearAllPoints()
-    _G.TWTMain:SetPoint(unpack(TWT_CONFIG.windowPoint))
+    _G.TWTMain:SetPoint(unpack(config.windowPoint))
 end
 
 function Module.SetWindowAlpha(alpha)
     _G.TWTMain:SetAlpha(alpha)
+end
+
+function Module.SetDebugVisible(visible)
+    if visible then _G.pps:Show() else _G.pps:Hide() end
 end
 
 function Module.SetMainVisible(visible)
@@ -37,17 +127,17 @@ function Module.ShowPeerVersions()
 end
 
 function Module.StartAnimation()
-    TWT.barAnimator:Show()
+    if not view.barAnimator:IsVisible() then view.barAnimator:Show() end
 end
 
 function Module.StopAnimation()
-    TWT.barAnimator:Hide()
+    view.barAnimator:Hide()
 end
 
 local function layoutColumn(label, width, offset, header, enabled)
     label:ClearAllPoints()
     if header then
-        label:SetPoint('TOPRIGHT', _G.TWTMain, 'TOPRIGHT', -offset, -TWT.titleHeight() - 1)
+        label:SetPoint('TOPRIGHT', _G.TWTMain, 'TOPRIGHT', -offset, -Module.TitleHeight() - 1)
     else
         label:SetPoint('RIGHT', -offset, 0)
     end
@@ -56,60 +146,64 @@ local function layoutColumn(label, width, offset, header, enabled)
 end
 
 function Module.TitleHeight()
-    return math.max(20, ((TWT_CONFIG.appearance and TWT_CONFIG.appearance.headerFontSize) or 12) + 4)
+    local config = settings.Get()
+    return math.max(20, ((config.appearance and config.appearance.headerFontSize) or 12) + 4)
 end
 
 function Module.TankTitleHeight()
-    return math.max(23, TWT.titleHeight())
+    return math.max(23, Module.TitleHeight())
 end
 
 function Module.HeaderHeight()
-    if TWT_CONFIG.appearance and TWT_CONFIG.appearance.hideHeader then return 0 end
-    return TWT.titleHeight() + (TWT_CONFIG.labelRow and 20 or 0)
+    local config = settings.Get()
+    if config.appearance and config.appearance.hideHeader then return 0 end
+    return Module.TitleHeight() + (config.labelRow and 20 or 0)
 end
 
 function Module.ApplyWindowDimensions()
-    local minHeight = ((TWT_CONFIG.appearance and TWT_CONFIG.appearance.barFontSize) or 15) + 3
-    if TWT_CONFIG.barHeight < minHeight then
-        TWT_CONFIG.barHeight = minHeight
-        _G['TWTMainSettingsFrameHeightSlider']:SetValue(minHeight)
+    local config = settings.Get()
+    local minHeight = ((config.appearance and config.appearance.barFontSize) or 15) + 3
+    if config.barHeight < minHeight then
+        settings.SetLayout(minHeight, config.visibleBars)
+        syncHeightSlider(minHeight)
     end
-    local width = TWT_CONFIG.windowWidth or TWT.windowWidth
-    local height = TWT_CONFIG.windowHeight or
-            (TWT_CONFIG.barHeight * TWT_CONFIG.visibleBars + TWT.headerHeight())
+    local width = config.windowWidth or view.windowWidth
+    local height = config.windowHeight or
+            (config.barHeight * config.visibleBars + Module.HeaderHeight())
     width = math.max(190, math.min(800, width))
     height = math.max(80, math.min(600, height))
-    TWT.windowWidth = width
-    TWT_CONFIG.visibleBars = math.max(1, math.min(TWT.maxBars,
-            math.floor((height - TWT.headerHeight()) / TWT_CONFIG.barHeight)))
+    view.windowWidth = width
+    settings.SetLayout(config.barHeight, math.max(1, math.min(constants.maxBars,
+            math.floor((height - Module.HeaderHeight()) / config.barHeight))))
     _G['TWTMain']:SetWidth(width)
     _G['TWTMain']:SetHeight(height)
     _G['TWTMain']:SetMinResize(190, 80)
     _G['TWTMain']:SetMaxResize(800, 600)
-    _G['TWTMainTitleBG']:SetHeight(TWT.titleHeight())
-    _G['TWTMainTitle']:SetHeight(TWT.titleHeight())
+    _G['TWTMainTitleBG']:SetHeight(Module.TitleHeight())
+    _G['TWTMainTitle']:SetHeight(Module.TitleHeight())
     _G['TWTMainTitle']:SetWidth(width - 64)
-    local hidden = TWT_CONFIG.appearance and TWT_CONFIG.appearance.hideHeader
+    local hidden = config.appearance and config.appearance.hideHeader
     local headerParts = {'TitleBG', 'Title', 'LockButton', 'SettingsButton', 'CloseButton'}
     for _, suffix in headerParts do
         local part = _G['TWTMain' .. suffix]
         if hidden then part:Hide() else part:Show() end
     end
     for _, suffix in {'NameLabel', 'TPSLabel', 'ThreatLabel', 'PercLabel'} do
-        local show = not hidden and TWT_CONFIG.labelRow
-        if suffix == 'TPSLabel' then show = show and TWT_CONFIG.colTPS end
-        if suffix == 'ThreatLabel' then show = show and TWT_CONFIG.colThreat end
-        if suffix == 'PercLabel' then show = show and TWT_CONFIG.colPerc end
+        local show = not hidden and config.labelRow
+        if suffix == 'TPSLabel' then show = show and config.colTPS end
+        if suffix == 'ThreatLabel' then show = show and config.colThreat end
+        if suffix == 'PercLabel' then show = show and config.colPerc end
         if show then _G['TWTMain' .. suffix]:Show() else _G['TWTMain' .. suffix]:Hide() end
     end
-    _G['TWTMainBarsBG']:SetPoint('TOPLEFT', 1, -TWT.headerHeight())
-    TWT.layoutLabels()
+    _G['TWTMainBarsBG']:SetPoint('TOPLEFT', 1, -Module.HeaderHeight())
+    Module.LayoutLabels()
 end
 
 function Module.LayoutLabels(perc, threat, tps, name)
-    local count = (TWT_CONFIG.colTPS and 1 or 0) + (TWT_CONFIG.colThreat and 1 or 0)
-            + (TWT_CONFIG.colPerc and 1 or 0)
-    local available = TWT.windowWidth - TWT_CONFIG.barHeight - 12
+    local config = settings.Get()
+    local count = (config.colTPS and 1 or 0) + (config.colThreat and 1 or 0)
+            + (config.colPerc and 1 or 0)
+    local available = view.windowWidth - config.barHeight - 12
     local nameWidth = count > 0 and math.max(50, available * 0.4) or available
     local columnWidth = count > 0 and (available - nameWidth) / count or 0
     local offset = 5
@@ -118,90 +212,56 @@ function Module.LayoutLabels(perc, threat, tps, name)
                 _G.TWTMainTPSLabel, _G.TWTMainNameLabel
     end
     local header = name == _G.TWTMainNameLabel
-    offset = layoutColumn(perc, columnWidth, offset, header, TWT_CONFIG.colPerc)
-    offset = layoutColumn(threat, columnWidth, offset, header, TWT_CONFIG.colThreat)
-    layoutColumn(tps, columnWidth, offset, header, TWT_CONFIG.colTPS)
+    offset = layoutColumn(perc, columnWidth, offset, header, config.colPerc)
+    offset = layoutColumn(threat, columnWidth, offset, header, config.colThreat)
+    layoutColumn(tps, columnWidth, offset, header, config.colTPS)
     name:SetWidth(nameWidth)
-    if header then name:SetPoint('TOPLEFT', 5, -TWT.titleHeight()) end
-end
-
-function Module.SetWindowSize(width, height)
-    if type(width) == 'number' and width == width then
-        TWT_CONFIG.windowWidth = math.max(190, math.min(800, width))
-    end
-    if type(height) == 'number' and height == height then
-        TWT_CONFIG.windowHeight = math.max(80, math.min(600, height))
-    end
-    TWT.applyWindowDimensions()
-    TWT.updateUI('windowSize')
-    if TWT.refreshAppearanceControls then TWT.refreshAppearanceControls() end
+    if header then name:SetPoint('TOPLEFT', 5, -Module.TitleHeight()) end
 end
 
 function Module.HideThreatFrames(force)
-    if next(TWT.threats) ~= nil or force then
-        for name in next, TWT.threatsFrames do
-            TWT.threatsFrames[name]:Hide()
+    if next(state.threats) ~= nil or force then
+        for name in next, view.threatsFrames do
+            view.threatsFrames[name]:Hide()
         end
     end
 end
 
-function Module.UpdateUI(from)
-
-    --twtdebug('update ui call from [' .. (from or '') .. ']')
-
-    if TWT_CONFIG.debug then
-        _G['pps']:SetText('Traffic: ' .. TWT.round((TWT.Diagnostics.totalPackets / (GetTime() - TWT.Diagnostics.timeStart)) * 10) / 10
-                .. 'packets/s (' .. TWT.round(TWT.Diagnostics.totalData / (GetTime() - TWT.Diagnostics.timeStart)) .. ' cps)'
-                .. TWT.round(TWT.Diagnostics.uiUpdates / (GetTime() - TWT.Diagnostics.timeStart)) .. ' ups ')
-        _G['pps']:Show()
+function Module.UpdateDiagnostics(diagnostics)
+    local config = settings.Get()
+    if config.debug then
+        _G.pps:SetText('Traffic: ' .. format.Round((diagnostics.totalPackets / (client.GetTime() - diagnostics.timeStart)) * 10) / 10
+                .. 'packets/s (' .. format.Round(diagnostics.totalData / (client.GetTime() - diagnostics.timeStart)) .. ' cps)'
+                .. format.Round(diagnostics.uiUpdates / (client.GetTime() - diagnostics.timeStart)) .. ' ups ')
+        _G.pps:Show()
     else
-        _G['pps']:Hide()
+        _G.pps:Hide()
     end
+end
 
-    TWT.Diagnostics.uiUpdates = TWT.Diagnostics.uiUpdates + 1
-    TWT.applyVisibility()
-
-    if not TWT.barAnimator:IsVisible() then
-        TWT.barAnimator:Show()
-    end
-
-    TWT.hideThreatFrames()
-
-    if TWT.inCombat ~= true and not _G['TWTMainSettings']:IsVisible() then
-        TWT.updateTargetFrameThreatIndicators(-1)
-        return false
-    end
-
-    if TWT.targetName == '' then
-        return false
-    end
-
-    if _G['TWTMainSettings']:IsVisible() and not UnitAffectingCombat('player') then
-        TWT.tankName = 'Tenk'
-    end
-
+function Module.UpdateUI(sorted)
+    local config = settings.Get()
     local index = 0
 
-    -- sort once per update, cache for reuse by updateTargetFrameThreatIndicators
-    TWT.sortThreats(TWT.threats)
 
     -- check if font changed since last apply
-    local fontChanged = TWT.lastAppliedFont ~= TWT_CONFIG.font
+    local fontChanged = view.lastAppliedFont ~= config.font
     if fontChanged then
-        TWT.lastAppliedFont = TWT_CONFIG.font
-        TWT.lastFontPath = "Interface\\addons\\TWThreat\\fonts\\" .. TWT_CONFIG.font .. ".ttf"
+        view.lastAppliedFont = config.font
+        view.lastFontPath = "Interface\\addons\\TWThreat\\fonts\\" .. config.font .. ".ttf"
     end
 
-    for name, data in TWT.iterCachedSort(TWT.threats) do
+    for _, entry in ipairs(sorted) do
+        local name, data = entry.name, state.threats[entry.name]
 
-        if data and TWT.threats[TWT.name] and index < TWT_CONFIG.visibleBars then
+        if data and state.threats[state.name] and index < config.visibleBars then
 
             index = index + 1
-            local bc = TWT.barCache[index]
+            local bc = view.barCache[index]
             local newBar = false
-            if not TWT.threatsFrames[index] then
+            if not view.threatsFrames[index] then
                 newBar = true
-                TWT.threatsFrames[index] = CreateFrame('Frame', 'TWThreat' .. index, _G["TWTMain"], 'TWThreat')
+                view.threatsFrames[index] = CreateFrame('Frame', 'TWThreat' .. index, _G["TWTMain"], 'TWThreat')
                 local prefix = 'TWThreat' .. index
                 bc = {
                     frame = _G[prefix],
@@ -213,7 +273,7 @@ function Module.UpdateUI(from)
                     role = _G[prefix .. 'Role'],
                     agro = _G[prefix .. 'AGRO'],
                 }
-                TWT.barCache[index] = bc
+                view.barCache[index] = bc
             end
             if not bc then
                 newBar = true
@@ -228,43 +288,43 @@ function Module.UpdateUI(from)
                     role = _G[prefix .. 'Role'],
                     agro = _G[prefix .. 'AGRO'],
                 }
-                TWT.barCache[index] = bc
+                view.barCache[index] = bc
             end
 
-            bc.frame:SetAlpha(TWT_CONFIG.combatAlpha)
-            bc.frame:SetWidth(TWT.windowWidth - 2)
+            bc.frame:SetAlpha(config.combatAlpha)
+            bc.frame:SetWidth(view.windowWidth - 2)
 
             if fontChanged or newBar then
-                bc.nameFs:SetFont(TWT.lastFontPath, 15, "OUTLINE")
-                bc.tpsFs:SetFont(TWT.lastFontPath, 15, "OUTLINE")
-                bc.threatFs:SetFont(TWT.lastFontPath, 15, "OUTLINE")
-                bc.percFs:SetFont(TWT.lastFontPath, 15, "OUTLINE")
+                bc.nameFs:SetFont(view.lastFontPath, 15, "OUTLINE")
+                bc.tpsFs:SetFont(view.lastFontPath, 15, "OUTLINE")
+                bc.threatFs:SetFont(view.lastFontPath, 15, "OUTLINE")
+                bc.percFs:SetFont(view.lastFontPath, 15, "OUTLINE")
             end
 
-            bc.frame:SetHeight(TWT_CONFIG.barHeight - 1)
-            bc.bg:SetHeight(TWT_CONFIG.barHeight - 2)
+            bc.frame:SetHeight(config.barHeight - 1)
+            bc.bg:SetHeight(config.barHeight - 2)
 
-            TWT.threatsFrames[index]:ClearAllPoints()
-            TWT.threatsFrames[index]:SetPoint("TOPLEFT", _G["TWTMain"], "TOPLEFT", 0,
-                    -TWT.headerHeight() +
-                            TWT_CONFIG.barHeight - 1 - index * TWT_CONFIG.barHeight)
+            view.threatsFrames[index]:ClearAllPoints()
+            view.threatsFrames[index]:SetPoint("TOPLEFT", _G["TWTMain"], "TOPLEFT", 0,
+                    -Module.HeaderHeight() +
+                            config.barHeight - 1 - index * config.barHeight)
 
 
             -- icons
             bc.agro:Hide()
             bc.role:Show()
-            if name ~= TWT.AGRO then
+            if name ~= constants.AGRO then
 
-                bc.role:SetWidth(TWT_CONFIG.barHeight - 2)
-                bc.role:SetHeight(TWT_CONFIG.barHeight - 2)
-                bc.nameFs:SetPoint('LEFT', bc.role, 'RIGHT', 1 + (TWT_CONFIG.barHeight / 15), -1)
-                if TWT.roles[name] then
-                    bc.role:SetTexture('Interface\\Icons\\' .. TWT.roles[name])
+                bc.role:SetWidth(config.barHeight - 2)
+                bc.role:SetHeight(config.barHeight - 2)
+                bc.nameFs:SetPoint('LEFT', bc.role, 'RIGHT', 1 + (config.barHeight / 15), -1)
+                if state.roles[name] then
+                    bc.role:SetTexture('Interface\\Icons\\' .. state.roles[name])
                     bc.role:SetTexCoord(0.08, 0.92, 0.08, 0.92)
                     bc.role:Show()
                 else
                     bc.role:SetTexture('Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes')
-                    bc.role:SetTexCoord(unpack(TWT.classCoords[data.class]))
+                    bc.role:SetTexCoord(unpack(constants.classCoords[data.class]))
                 end
 
             else
@@ -277,79 +337,73 @@ function Module.UpdateUI(from)
             bc.tpsFs:SetText(data.tps)
 
             -- labels
-            TWT.setBarLabels(bc.percFs, bc.threatFs, bc.tpsFs)
-            TWT.layoutLabels(bc.percFs, bc.threatFs, bc.tpsFs, bc.nameFs)
+            Module.SetBarLabels(bc.percFs, bc.threatFs, bc.tpsFs)
+            Module.LayoutLabels(bc.percFs, bc.threatFs, bc.tpsFs, bc.nameFs)
 
             -- perc
-            bc.percFs:SetText(TWT.round(data.perc) .. '%')
+            bc.percFs:SetText(format.Round(data.perc) .. '%')
 
-            if TWT.name ~= TWT.tankName and name == TWT.AGRO then
-                bc.percFs:SetText(100 - TWT.round(TWT.threats[TWT.name].perc) .. '%')
+            if state.name ~= state.tankName and name == constants.AGRO then
+                bc.percFs:SetText(100 - format.Round(state.threats[state.name].perc) .. '%')
             end
 
             -- name
             bc.nameFs:SetText(name)
 
             -- bar width and color
-            local color = TWT.classColors[data.class]
+            local color = constants.classColors[data.class]
 
-            if name == TWT.name then
+            if name == state.name then
+                bc.threatFs:SetText(format.FormatNumber(data.threat))
 
-                TWT.Features.IndicatorsScreen.UpdateWarnings(name, data)
+                if data.perc == 0 then view.barAnimator:animateTo(index, empty) else view.barAnimator:animateTo(index, data.perc) end
 
-                TWT.updateTitleBarText(TWT.targetName .. ' (' .. TWT.round(data.perc) .. '%)')
+            elseif name == constants.AGRO then
 
-                bc.threatFs:SetText(TWT.formatNumber(data.threat))
+                view.barAnimator:animateTo(index, nil)
 
-                if data.perc == 0 then TWT.barAnimator:animateTo(index, empty) else TWT.barAnimator:animateTo(index, data.perc) end
-
-            elseif name == TWT.AGRO then
-
-                TWT.barAnimator:animateTo(index, nil)
-
-                bc.bg:SetWidth(TWT.windowWidth - 2)
-                bc.threatFs:SetText('+' .. TWT.formatNumber(data.threat - TWT.threats[TWT.name].threat))
+                bc.bg:SetWidth(view.windowWidth - 2)
+                bc.threatFs:SetText('+' .. format.FormatNumber(data.threat - state.threats[state.name].threat))
 
                 local colorLimit = 50
 
-                if TWT.threats[TWT.name].perc >= 0 and TWT.threats[TWT.name].perc < colorLimit then
-                    bc.bg:SetVertexColor(TWT.threats[TWT.name].perc / colorLimit, 1, 0, 0.9)
-                elseif TWT.threats[TWT.name].perc >= colorLimit then
-                    bc.bg:SetVertexColor(1, 1 - (TWT.threats[TWT.name].perc - colorLimit) / colorLimit, 0, 0.9)
+                if state.threats[state.name].perc >= 0 and state.threats[state.name].perc < colorLimit then
+                    bc.bg:SetVertexColor(state.threats[state.name].perc / colorLimit, 1, 0, 0.9)
+                elseif state.threats[state.name].perc >= colorLimit then
+                    bc.bg:SetVertexColor(1, 1 - (state.threats[state.name].perc - colorLimit) / colorLimit, 0, 0.9)
                 end
 
-                if TWT.tankName == TWT.name then
+                if state.tankName == state.name then
                     bc.bg:SetVertexColor(1, 0, 0, 1)
                     bc.percFs:SetText('')
                 end
 
             else
 
-                TWT.barAnimator:animateTo(index, data.perc)
+                view.barAnimator:animateTo(index, data.perc)
 
-                bc.threatFs:SetText(TWT.formatNumber(data.threat))
+                bc.threatFs:SetText(format.FormatNumber(data.threat))
                 bc.bg:SetVertexColor(color.r, color.g, color.b, 0.9)
             end
 
             if data.tank then
 
-                TWT.barAnimator:animateTo(index, 100, true)
+                view.barAnimator:animateTo(index, 100, true)
 
             end
 
-            if name == TWT.name then
+            if name == state.name then
                 bc.bg:SetVertexColor(1, 0.2, 0.2, 1)
-                TWT.updateTargetFrameThreatIndicators(data.perc)
             end
 
-            TWT.applyBarAppearance(index, data, name)
-            TWT.threatsFrames[index]:Show()
+            skins.ApplyBarAppearance(bc, data, name, view.lastFontPath)
+            view.threatsFrames[index]:Show()
 
         end
 
     end
 
-    if TWT_CONFIG.tankMode then
+    if config.tankMode then
 
         _G['TMEF1']:Hide()
         _G['TMEF2']:Hide()
@@ -360,23 +414,23 @@ function Module.UpdateUI(from)
         _G['TWTMainTankModeWindow']:SetHeight(0)
 
         local tmCount = 0
-        for _ in next, TWT.tankModeThreats do tmCount = tmCount + 1 end
+        for _ in next, state.tankModeThreats do tmCount = tmCount + 1 end
         if tmCount > 1 then
 
             local i = 0
-            for guid, data in next, TWT.tankModeThreats do
+            for guid, data in next, state.tankModeThreats do
 
                 i = i + 1
                 if i > 5 then
                     break
                 end
-                _G['TWTMainTankModeWindow']:SetHeight(i * 25 + TWT.tankTitleHeight())
+                _G['TWTMainTankModeWindow']:SetHeight(i * 25 + Module.TankTitleHeight())
 
                 _G['TMEF' .. i .. 'Target']:SetText(data.creature)
-                _G['TMEF' .. i .. 'Player']:SetText(TWT.classColors[TWT.getClass(data.name)].c .. data.name)
-                _G['TMEF' .. i .. 'Perc']:SetText(TWT.round(data.perc) .. '%')
+                _G['TMEF' .. i .. 'Player']:SetText(constants.classColors[client.GetClass(data.name)].c .. data.name)
+                _G['TMEF' .. i .. 'Perc']:SetText(format.Round(data.perc) .. '%')
                 _G['TMEF' .. i .. 'TargetButton']:SetID(guid)
-                _G['TMEF' .. i]:SetPoint("TOPLEFT", _G["TWTMainTankModeWindow"], "TOPLEFT", 0, -TWT.tankTitleHeight() - (i - 1) * 25)
+                _G['TMEF' .. i]:SetPoint("TOPLEFT", _G["TWTMainTankModeWindow"], "TOPLEFT", 0, -Module.TankTitleHeight() - (i - 1) * 25)
 
                 _G['TMEF' .. i .. 'RaidTargetIcon']:Hide()
 
@@ -396,27 +450,27 @@ function Module.UpdateUI(from)
     else
         _G['TWTMainTankModeWindow']:Hide()
     end
-    TWT.applyVisibility()
 end
 
 function Module.SetColumnLabels()
-    _G['TWTMain']:SetWidth(TWT.windowStartWidth - 70 - 70 - 70)
+    local config = settings.Get()
+    _G['TWTMain']:SetWidth(constants.windowStartWidth - 70 - 70 - 70)
 
-    TWT.nameLimit = 5
+    view.nameLimit = 5
 
-    if TWT_CONFIG.colPerc then
+    if config.colPerc then
         _G['TWTMainPercLabel']:Show()
         _G['TWTMain']:SetWidth(_G['TWTMain']:GetWidth() + 70)
-        TWT.nameLimit = TWT.nameLimit + 8
+        view.nameLimit = view.nameLimit + 8
     else
         _G['TWTMainPercLabel']:Hide()
     end
 
-    if TWT_CONFIG.colThreat then
+    if config.colThreat then
         _G['TWTMain']:SetWidth(_G['TWTMain']:GetWidth() + 70)
-        TWT.nameLimit = TWT.nameLimit + 8
+        view.nameLimit = view.nameLimit + 8
 
-        if TWT_CONFIG.colPerc then
+        if config.colPerc then
             _G['TWTMainThreatLabel']:SetPoint('TOPRIGHT', _G['TWTMain'], -10 - 70 - 5, -21)
         else
             _G['TWTMainThreatLabel']:SetPoint('TOPRIGHT', _G['TWTMain'], -10, -21)
@@ -427,17 +481,17 @@ function Module.SetColumnLabels()
         _G['TWTMainThreatLabel']:Hide()
     end
 
-    if TWT_CONFIG.colTPS then
+    if config.colTPS then
         _G['TWTMain']:SetWidth(_G['TWTMain']:GetWidth() + 70)
-        TWT.nameLimit = TWT.nameLimit + 8
+        view.nameLimit = view.nameLimit + 8
 
-        if TWT_CONFIG.colThreat then
-            if TWT_CONFIG.colPerc then
+        if config.colThreat then
+            if config.colPerc then
                 _G['TWTMainTPSLabel']:SetPoint('TOPRIGHT', _G['TWTMain'], -10 - 70 - 70, -21)
             else
                 _G['TWTMainTPSLabel']:SetPoint('TOPRIGHT', _G['TWTMain'], -10 - 70, -21)
             end
-        elseif TWT_CONFIG.colPerc then
+        elseif config.colPerc then
             _G['TWTMainTPSLabel']:SetPoint('TOPRIGHT', _G['TWTMain'], -10 - 70, -21)
         else
             _G['TWTMainTPSLabel']:SetPoint('TOPRIGHT', _G['TWTMain'], 'TOPRIGHT', -10, -21)
@@ -448,34 +502,35 @@ function Module.SetColumnLabels()
         _G['TWTMainTPSLabel']:Hide()
     end
 
-    if TWT.nameLimit < 14 then
-        TWT.nameLimit = 14
+    if view.nameLimit < 14 then
+        view.nameLimit = 14
     end
 
     if _G['TWTMain']:GetWidth() < 190 then
         _G['TWTMain']:SetWidth(190)
     end
 
-    TWT.windowWidth = _G['TWTMain']:GetWidth()
+    view.windowWidth = _G['TWTMain']:GetWidth()
 
-    TWT.setMinMaxResize()
+    Module.SetMinMaxResize()
 end
 
 function Module.SetMinMaxResize()
-    TWT.applyWindowDimensions()
+    Module.ApplyWindowDimensions()
 end
 
 function Module.SetBarLabels(perc, threat, tps)
+    local config = settings.Get()
 
-    if TWT_CONFIG.colPerc then
+    if config.colPerc then
         perc:Show()
     else
         perc:Hide()
     end
 
-    if TWT_CONFIG.colThreat then
+    if config.colThreat then
 
-        if TWT_CONFIG.colPerc then
+        if config.colPerc then
             threat:SetPoint('RIGHT', -10 - 70 + 4, 0)
         else
             threat:SetPoint('RIGHT', -10 + 4, 0)
@@ -486,15 +541,15 @@ function Module.SetBarLabels(perc, threat, tps)
         threat:Hide()
     end
 
-    if TWT_CONFIG.colTPS then
+    if config.colTPS then
 
-        if TWT_CONFIG.colThreat then
-            if TWT_CONFIG.colPerc then
+        if config.colThreat then
+            if config.colPerc then
                 tps:SetPoint('RIGHT', -10 - 70 - 70 + 4, 0)
             else
                 tps:SetPoint('RIGHT', -10 - 70 + 4, 0)
             end
-        elseif TWT_CONFIG.colPerc then
+        elseif config.colPerc then
             tps:SetPoint('RIGHT', -10 - 70 + 4, 0)
         else
             tps:SetPoint('RIGHT', -10 + 4, 0)
@@ -508,7 +563,7 @@ function Module.SetBarLabels(perc, threat, tps)
 end
 
 function Module.UnitNameForTitle(name, limit)
-    limit = limit or TWT.nameLimit
+    limit = limit or view.nameLimit
     if __strlen(name) > limit then
         return __substr(name, 1, limit) .. ' '
     end
@@ -516,41 +571,38 @@ function Module.UnitNameForTitle(name, limit)
 end
 
 function Module.TargetRaidIcon(iconIndex)
-
-    for i = 1, GetNumRaidMembers() do
-        if TWT.targetRaidSymbolFromUnit("raid" .. i, iconIndex) then
-            return true
-        end
-    end
-    for i = 1, GetNumPartyMembers() do
-        if TWT.targetRaidSymbolFromUnit("party" .. i, iconIndex) then
-            return true
-        end
-    end
-    if TWT.targetRaidSymbolFromUnit("player", iconIndex) then
-        return true
-    end
-    return false
+    return client.TargetRaidIcon(iconIndex)
 end
 
 function Module.UpdateTitleBarText(text)
+    local config = settings.Get()
     if not text then
-        text = TWT.addonName .. ' |cffabd473v' .. TWT.addonVer
+        text = constants.addonName .. ' |cffabd473v' .. constants.addonVer
     end
     -- Inline colors would override the user's selected text color.
     text = string.gsub(text, '|c%x%x%x%x%x%x%x%x', '')
     text = string.gsub(text, '|r', '')
     _G['TWTMainTitle']:SetText(text)
-    if TWT_CONFIG and TWT_CONFIG.appearance then TWT.applyTitleAppearance() end
+    if settings.Get() and config.appearance then skins.ApplyTitleAppearance() end
 end
 
 function Module.UpdateWithAddon()
 
     local rosterList = ''
     local i = 0
-    for n, data in next, TWT.addonStatus do
+    for n, data in next, state.addonStatus do
         i = i + 1
-        rosterList = rosterList .. TWT.classColors[data['class']].c .. n .. __repeat(' ', 12 - __strlen(n)) .. ' ' .. data['v'] .. ' |cff888888'
+        local versionText = '|cff888888   -   '
+        if data.status == 'offline' then versionText = '|cffff0000offline' end
+        if data.status == 'received' then
+            local incomingVersion, currentVersion = format.ParseVersion(data.version), format.ParseVersion(constants.addonVer)
+            local color = ''
+            if incomingVersion == currentVersion then color = constants.classColors.hunter.c end
+            if incomingVersion < currentVersion then color = '|cffff1111' end
+            if incomingVersion + 1 == currentVersion then color = '|cffff8810' end
+            versionText = '    ' .. color .. data.version
+        end
+        rosterList = rosterList .. constants.classColors[data.class].c .. n .. __repeat(' ', 12 - __strlen(n)) .. ' ' .. versionText .. ' |cff888888'
         if i < 4 then
             rosterList = rosterList .. '| '
         end
@@ -560,15 +612,15 @@ function Module.UpdateWithAddon()
         end
     end
     _G['TWTWithAddonListText']:SetText(rosterList)
-    _G['TWTWithAddonListTitle']:SetText('Addon Raid Status ' .. TWT.withAddon .. '/' .. GetNumRaidMembers())
+    _G['TWTWithAddonListTitle']:SetText('Addon Raid Status ' .. state.withAddon .. '/' .. client.GetRaidCount())
 end
 
 function Module.CreateAnimator()
-    TWT.barAnimator = CreateFrame('Frame')
-    TWT.barAnimator:Hide()
-    TWT.barAnimator.frames = {}
+    view.barAnimator = CreateFrame('Frame')
+    view.barAnimator:Hide()
+    view.barAnimator.frames = {}
 
-    function TWT.barAnimator:animateTo(index, perc, instant)
+    function view.barAnimator:animateTo(index, perc, instant)
       local frameName = "TWThreat"..index.."BG"
       local bar = _G[frameName]
       if not bar then return end
@@ -580,7 +632,7 @@ function Module.CreateAnimator()
       end
 
       -- compute the absolute target width in pixels
-      local maxW = TWT.windowWidth - 2
+      local maxW = view.windowWidth - 2
       local targetW = math.floor(maxW * math.min(perc,100) / 100 + 0.5)
 
       if instant then
@@ -592,11 +644,11 @@ function Module.CreateAnimator()
       end
     end
 
-    TWT.barAnimator:SetScript("OnShow", function()
+    view.barAnimator:SetScript("OnShow", function()
       this.frames = {}
     end)
 
-    TWT.barAnimator:SetScript("OnUpdate", function()
+    view.barAnimator:SetScript("OnUpdate", function()
       -- smoothing factor: how quickly bars chase their target (higher = snappier)
       local SMOOTHING = 6
       local elapsed = arg1

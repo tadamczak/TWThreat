@@ -1,9 +1,13 @@
 local _G = _G or getfenv()
-local TWT = _G.TWT
-TWT.Skins = {}
-local Module = TWT.Skins
-
-local textures = TWT.AppearanceConstants.Textures
+local Module = {}
+_G.TWT.Skins = Module
+local settings, textures, constants, playerName, mainScreen
+local cache = {}
+function Module.Bind(dependencies)
+    settings, textures, constants = dependencies.settings, dependencies.textures, dependencies.constants
+    playerName, mainScreen = dependencies.playerName, dependencies.mainScreen
+end
+function Module.GetViewState() return cache end
 
 local function setTextAppearance(fontString, path, size, color)
     fontString:SetFont(path, size, 'OUTLINE')
@@ -12,23 +16,24 @@ local function setTextAppearance(fontString, path, size, color)
 end
 
 function Module.ApplyTitleAppearance()
-    local appearance = TWT_CONFIG.appearance
+    local config = settings.Get()
+    local appearance = config.appearance
     if not appearance then return end
-    if TWT.appearanceTitleFont ~= TWT_CONFIG.font or TWT.appearanceTitleSize ~= appearance.headerFontSize then
-        local path = 'Interface\\addons\\TWThreat\\fonts\\' .. TWT_CONFIG.font .. '.ttf'
+    if cache.appearanceTitleFont ~= config.font or cache.appearanceTitleSize ~= appearance.headerFontSize then
+        local path = 'Interface\\addons\\TWThreat\\fonts\\' .. config.font .. '.ttf'
         setTextAppearance(_G.TWTMainTitle, path, appearance.headerFontSize, appearance.text)
         setTextAppearance(_G.TWTMainTankModeWindowTitle, path, appearance.headerFontSize, appearance.text)
-        TWT.appearanceTitleFont, TWT.appearanceTitleSize = TWT_CONFIG.font, appearance.headerFontSize
+        cache.appearanceTitleFont, cache.appearanceTitleSize = config.font, appearance.headerFontSize
     end
     local color = appearance.text
     _G.TWTMainTitle:SetTextColor(color.r, color.g, color.b)
     _G.TWTMainTankModeWindowTitle:SetTextColor(color.r, color.g, color.b)
 end
 
-function Module.ApplyBarAppearance(index, data, name)
-    local appearance, bar = TWT_CONFIG.appearance, TWT.barCache[index]
+function Module.ApplyBarAppearance(bar, data, name, path)
+    local config = settings.Get()
+    local appearance = config.appearance
     local color = appearance.text
-    local path = TWT.lastFontPath
     if bar.appearanceFontPath ~= path or bar.appearanceFontSize ~= appearance.barFontSize then
         bar.nameFs:SetFont(path, appearance.barFontSize, 'OUTLINE')
         bar.tpsFs:SetFont(path, appearance.barFontSize, 'OUTLINE')
@@ -55,25 +60,26 @@ function Module.ApplyBarAppearance(index, data, name)
         bar.appearanceTexture = appearance.barTexture
     end
     -- The aggro row retains its threat-dependent warning colors.
-    if name == TWT.AGRO then return end
-    if name == TWT.name then
+    if name == constants.AGRO then return end
+    if name == playerName then
         color = appearance.ownBar
         bar.bg:SetVertexColor(color.r, color.g, color.b, 1)
     else
-        color = appearance.classColors and TWT.classColors[data.class] or appearance.bar
+        color = appearance.classColors and constants.classColors[data.class] or appearance.bar
         color = color or appearance.bar
         bar.bg:SetVertexColor(color.r, color.g, color.b, 0.9)
     end
 end
 
 function Module.ApplyAppearance()
-    local appearance = TWT_CONFIG.appearance
+    local config = settings.Get()
+    local appearance = config.appearance
     local background = appearance.background
-    if TWT.appliedBackgroundTexture ~= appearance.backgroundTexture then
+    if cache.appliedBackgroundTexture ~= appearance.backgroundTexture then
         local backdrop = { bgFile = textures[appearance.backgroundTexture].path, tile = false }
         _G.TWTMain:SetBackdrop(backdrop)
         _G.TWTMainTankModeWindow:SetBackdrop(backdrop)
-        TWT.appliedBackgroundTexture = appearance.backgroundTexture
+        cache.appliedBackgroundTexture = appearance.backgroundTexture
     end
     -- One background owns opacity; overlapping layers would darken translucent colors.
     _G.TWTMainBarsBG:Hide()
@@ -84,12 +90,11 @@ function Module.ApplyAppearance()
     _G.TWTMainTankModeWindowTitleBG:SetTexture(textures[appearance.headerTexture].path)
     _G.TWTMainTitleBG:SetVertexColor(header.r, header.g, header.b)
     _G.TWTMainTankModeWindowTitleBG:SetVertexColor(header.r, header.g, header.b)
-    _G.TWTMainTankModeWindowTitleBG:SetHeight(TWT.tankTitleHeight())
+    _G.TWTMainTankModeWindowTitleBG:SetHeight(mainScreen.TankTitleHeight())
     local color = appearance.text
     _G.TWTMainNameLabel:SetTextColor(color.r, color.g, color.b)
     _G.TWTMainTPSLabel:SetTextColor(color.r, color.g, color.b)
     _G.TWTMainThreatLabel:SetTextColor(color.r, color.g, color.b)
     _G.TWTMainPercLabel:SetTextColor(color.r, color.g, color.b)
-    TWT.applyTitleAppearance()
-    TWT.refreshAppearanceControls()
+    Module.ApplyTitleAppearance()
 end
