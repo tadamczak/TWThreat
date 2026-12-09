@@ -8,12 +8,6 @@ function Module.GetHooks() return hooks end
 function Module.GetSpellTabInfo(index) return (SpellBook_GetTabInfo or GetSpellTabInfo)(index) end
 function Module.TargetName() return UnitName('target') end
 function Module.GetTargetClassification() return UnitClassification('target') end
-function Module.TargetRaidIcon(iconIndex)
-    for i=1,GetNumRaidMembers() do if dependencies.targetRaidSymbolFromUnit('raid' .. i,iconIndex) then return true end end
-    for i=1,GetNumPartyMembers() do if dependencies.targetRaidSymbolFromUnit('party' .. i,iconIndex) then return true end end
-    if dependencies.targetRaidSymbolFromUnit('player',iconIndex) then return true end
-    return false
-end
 function Module.UnitName(unit) return UnitName(unit) end
 function Module.UnitClass(unit) return UnitClass(unit) end
 function Module.UnitExists(unit) return UnitExists(unit) end

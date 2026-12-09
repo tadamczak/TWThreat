@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-dev.1
+
+- Replace the mutable legacy facade with an explicit public API; keep model, module and frame references private.
+- Remove direct state writes, internal table exports, sort-buffer helpers and the incomplete icon-targeting hook. Use scalar threat/peer reads and owner-routed operations instead.
+- Preserve existing settings, XML callbacks, commands, threat behavior and standalone installation. The major version marks the incompatible technical API; no SavedVariables migration is needed.
+
 ## 1.4.0-dev.7
 
 - Restrict screen data access to scalar reads, keeping model records and sort buffers with their services.

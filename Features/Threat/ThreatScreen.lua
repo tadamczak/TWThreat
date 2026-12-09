@@ -554,10 +554,6 @@ function Module.UnitNameForTitle(name, limit)
     return name
 end
 
-function Module.TargetRaidIcon(iconIndex)
-    return client.TargetRaidIcon(iconIndex)
-end
-
 function Module.UpdateTitleBarText(text)
     local config = settings.Get()
     if not text then
