@@ -1,4 +1,4 @@
-# TWThreat v1.4.0-dev.6
+# TWThreat v1.4.0-dev.7
 Threat Meter for Turtle WoW
 Installs independently as `TWThreat`; BootyLib and BootySuite are not required.
 <br>

@@ -28,24 +28,15 @@ local sample = format.Create(sampleModel,{time=client.Time,debug=diagnostics.Deb
 local function getPresentedThreat() if tracking.previewActive then return sample end; return threat end
 local function getPresentedTargetName() if tracking.previewActive then return sampleModel.targetName end; return tracking.targetName end
 
--- A read-only presentation projection exposes no frames or command entry points.
-local displayOwners = {threats=model,tankModeThreats=model,roles=model,tankName=model,name=model,class=model,cachedSort=model,
-    targetName=tracking,addonStatus=rosterState,withAddon=rosterState}
-local display = setmetatable({}, {__index=function(_,key)
-    if key=='targetName' then return getPresentedTargetName() end
-    local owner=displayOwners[key]
-    if owner==model then owner=getPresentedThreat().GetState() end
-    if owner then return owner[key] end
-end,
-    __newindex=function() error('Presentation cannot write the threat model') end})
+local reader = TWT.Services.ThreatReadService.Create({getThreat=getPresentedThreat,getRoster=function() return rosterState end})
 local constants = {AGRO=protocol.AGRO,classColors=TWT.classColors,classCoords=TWT.classCoords,windowStartWidth=300,maxBars=11,
     addonName=identity.addonName,addonVer=identity.version}
 local displayFormat = {Round=format.Round,FormatNumber=format.FormatNumber,ParseVersion=TWT.Services.VersionService.Parse}
 local function applyAppearance() skins.ApplyAppearance(); appearance.RefreshAppearanceControls() end
-main.Bind({settings={Get=settings.Get},state=display,constants=constants,format=displayFormat,skins=skins,
+main.Bind({settings={Get=settings.Get},reader=reader,constants=constants,format=displayFormat,skins=skins,
     client={GetClass=roster.GetClass,GetRaidCount=client.GetNumRaidMembers,GetTime=client.GetTime,TargetRaidIcon=client.TargetRaidIcon}})
 skins.Bind({settings=settings,textures=TWT.AppearanceConstants.Textures,constants=constants,playerName=identity.name,mainScreen=main})
-indicators.Bind({settings=settings,state=display,format={Round=format.Round,UnitNameForTitle=main.UnitNameForTitle},client=client})
+indicators.Bind({settings=settings,reader=reader,format={Round=format.Round,UnitNameForTitle=main.UnitNameForTitle},client=client})
 warnings.Bind({settings=settings,client=client,effects=indicators})
 settingsScreen.Bind({getSettings=settings.Get,actions=actions,fonts=TWT.fonts,classColor=TWT.classColors[identity.class]})
 appearance.Bind({textures=TWT.AppearanceConstants.Textures,getSettings=settings.Get,actions=actions,getWindowSize=main.GetWindowSize,getParent=settingsScreen.GetAppearanceParent})
@@ -71,10 +62,6 @@ TWT.Core.Commands.Bind({settings=settings,state=tracking,diagnostics=diagnostics
     visibility=visibility,messages=messages,identity=identity})
 
 -- Compatibility is confined to this outer facade; providers never call these aliases.
-TWT.Runtime = {model=model,tracking=tracking,roster=rosterState,
-    controllers={presentation=presentation,target=target,messages=messages,settings=actions,warnings=warnings},
-    services={threat=threat,roster=roster}}
-TWT.threatService = threat
 local legacyOwners = {}
 local presentedFields = {threats=true,tankModeThreats=true,roles=true,tankName=true,cachedSort=true}
 local function expose(owner, keys) for _,key in keys do legacyOwners[key]=owner end end

@@ -1,10 +1,10 @@
 local _G = _G or getfenv()
 local Module = {}
 _G.TWT.Features.IndicatorsScreen = Module
-local settings, state, format, client
+local settings, reader, format, client
 local view = { targetFrameVisible = false, PFUItargetFrameVisible = false }
 function Module.Bind(dependencies)
-    settings, state, format, client = dependencies.settings, dependencies.state, dependencies.format, dependencies.client
+    settings, reader, format, client = dependencies.settings, dependencies.reader, dependencies.format, dependencies.client
 end
 function Module.GetViewState() return view end
 function Module.GetTargetVisibility() return view.targetFrameVisible, view.PFUItargetFrameVisible end
@@ -135,12 +135,12 @@ function Module.UpdateTargetFrameThreatIndicators(perc)
 
         local tankModePerc = 0
 
-        local thirdEntry = state.cachedSort and state.cachedSort[3]
+        local thirdName, thirdPercent = reader.GetSortedEntry(3)
 
-        if config.tankMode and thirdEntry then
+        if config.tankMode and thirdName then
             local second = ''
-            tankModePerc = format.Round(thirdEntry.perc)
-            second = format.UnitNameForTitle(thirdEntry.name, 6) .. ' ' .. tankModePerc .. '%'
+            tankModePerc = format.Round(thirdPercent)
+            second = format.UnitNameForTitle(thirdName, 6) .. ' ' .. tankModePerc .. '%'
             if second ~= '' then
                 _G['TWThreatDisplayTargetNumericPerc']:SetText(second)
             else
@@ -194,12 +194,12 @@ function Module.UpdateTargetFrameThreatIndicators(perc)
 
         local tankModePerc = 0
 
-        local thirdEntry = state.cachedSort and state.cachedSort[3]
+        local thirdName, thirdPercent = reader.GetSortedEntry(3)
 
-        if config.tankMode and thirdEntry then
+        if config.tankMode and thirdName then
             local second = ''
-            tankModePerc = format.Round(thirdEntry.perc)
-            second = format.UnitNameForTitle(thirdEntry.name, 6) .. ' ' .. tankModePerc .. '%'
+            tankModePerc = format.Round(thirdPercent)
+            second = format.UnitNameForTitle(thirdName, 6) .. ' ' .. tankModePerc .. '%'
             if second ~= '' then
                 _G['TWThreatDisplayTargetPFUINumericPerc']:SetText(second)
             else

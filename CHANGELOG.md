@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0-dev.7
+
+- Restrict screen data access to scalar reads, keeping model records and sort buffers with their services.
+- Remove refactor-only public runtime exports; preserve original legacy interfaces, appearance and standalone installation.
+
 ## 1.4.0-dev.6
 
 - Refresh derived row ordering after threat changes, including packets received while no target is selected.

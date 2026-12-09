@@ -1,7 +1,7 @@
 ## Interface: 11200
-## Title: |cffabd473TW Threatmeter |cff58ff00v1.4.0-dev.6
+## Title: |cffabd473TW Threatmeter |cff58ff00v1.4.0-dev.7
 ## Author: Xerron/Er
-## Version: 1.4.0-dev.6
+## Version: 1.4.0-dev.7
 ## Notes: Turtle WoW's own Threatmeter !
 ## SavedVariablesPerCharacter: TWT_CONFIG
 Core/Bootstrap.lua
@@ -12,6 +12,7 @@ Services/ThreatService.lua
 Services/VersionService.lua
 Services/ThreatPreviewService.lua
 Services/ThreatRosterService.lua
+Services/ThreatReadService.lua
 Adapters/ThreatClientAdapter.lua
 Features/Threat/ThreatVisibilityController.lua
 Features/Threat/ThreatScreen.lua

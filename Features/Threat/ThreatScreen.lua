@@ -1,12 +1,13 @@
 local _G = _G or getfenv()
 local Module = {}
 _G.TWT.Features.ThreatScreen = Module
-local settings, state, constants, format, skins, client
+local settings, reader, constants, format, skins, client
 local view = { windowWidth = 300, nameLimit = 30, barCache = {}, threatsFrames = {} }
+local rowData = {}
 local __repeat, __strlen, __substr = string.rep, string.len, string.sub
 
 function Module.Bind(dependencies)
-    settings, state, constants = dependencies.settings, dependencies.state, dependencies.constants
+    settings, reader, constants = dependencies.settings, dependencies.reader, dependencies.constants
     format, skins, client = dependencies.format, dependencies.skins, dependencies.client
 end
 
@@ -31,7 +32,7 @@ function Module.InitializePresentation()
     local config = settings.Get()
     Module.SetLockTexture(config.lock)
     _G.TWTMain:SetHeight(config.barHeight * config.visibleBars + (config.labelRow and 40 or 20))
-    local color = constants.classColors[state.class]
+    local color = constants.classColors[reader.GetPlayerClass()]
     _G.TWTMainTitleBG:SetVertexColor(color.r, color.g, color.b)
     _G.TWTMainTankModeWindowTitleBG:SetVertexColor(color.r, color.g, color.b)
 end
@@ -214,7 +215,7 @@ function Module.LayoutLabels(perc, threat, tps, name)
 end
 
 function Module.HideThreatFrames(force)
-    if next(state.threats) ~= nil or force then
+    if reader.HasThreats() or force then
         Module.StopAnimation()
         for name in next, view.threatsFrames do
             view.threatsFrames[name]:Hide()
@@ -234,9 +235,11 @@ function Module.UpdateDiagnostics(diagnostics)
     end
 end
 
-function Module.UpdateUI(sorted, instant)
+function Module.UpdateUI(instant)
     local config = settings.Get()
     local index = 0
+    local playerName, tankName = reader.GetPlayerName(), reader.GetTankName()
+    local hasOwn, ownThreat, ownPercent = reader.GetThreat(playerName)
     Module.StopAnimation()
 
     -- check if font changed since last apply
@@ -246,10 +249,16 @@ function Module.UpdateUI(sorted, instant)
         view.lastFontPath = "Interface\\addons\\TWThreat\\fonts\\" .. config.font .. ".ttf"
     end
 
-    for _, entry in ipairs(sorted) do
-        local name, data = entry.name, state.threats[entry.name]
+    local sortedIndex = 0
+    while true do
+        sortedIndex = sortedIndex + 1
+        local name = reader.GetSortedEntry(sortedIndex)
+        if not name then break end
+        local exists, threat, percent, tps, class, tank, melee = reader.GetThreat(name)
+        local data = rowData
+        data.threat, data.perc, data.tps, data.class, data.tank, data.melee = threat, percent, tps, class, tank, melee
 
-        if data and state.threats[state.name] and index < config.visibleBars then
+        if exists and hasOwn and index < config.visibleBars then
 
             index = index + 1
             local bc = view.barCache[index]
@@ -313,8 +322,9 @@ function Module.UpdateUI(sorted, instant)
                 bc.role:SetWidth(config.barHeight - 2)
                 bc.role:SetHeight(config.barHeight - 2)
                 bc.nameFs:SetPoint('LEFT', bc.role, 'RIGHT', 1 + (config.barHeight / 15), -1)
-                if state.roles[name] then
-                    bc.role:SetTexture('Interface\\Icons\\' .. state.roles[name])
+                local role = reader.GetRole(name)
+                if role then
+                    bc.role:SetTexture('Interface\\Icons\\' .. role)
                     bc.role:SetTexCoord(0.08, 0.92, 0.08, 0.92)
                     bc.role:Show()
                 else
@@ -338,8 +348,8 @@ function Module.UpdateUI(sorted, instant)
             -- perc
             bc.percFs:SetText(format.Round(data.perc) .. '%')
 
-            if state.name ~= state.tankName and name == constants.AGRO then
-                bc.percFs:SetText(100 - format.Round(state.threats[state.name].perc) .. '%')
+            if playerName ~= tankName and name == constants.AGRO then
+                bc.percFs:SetText(100 - format.Round(ownPercent) .. '%')
             end
 
             -- name
@@ -348,7 +358,7 @@ function Module.UpdateUI(sorted, instant)
             -- bar width and color
             local color = constants.classColors[data.class]
 
-            if name == state.name then
+            if name == playerName then
                 bc.threatFs:SetText(format.FormatNumber(data.threat))
 
                 if data.perc == 0 then view.barAnimator:animateTo(index, empty) else view.barAnimator:animateTo(index, data.perc, instant) end
@@ -358,17 +368,17 @@ function Module.UpdateUI(sorted, instant)
                 view.barAnimator:animateTo(index, nil)
 
                 bc.bg:SetWidth(view.windowWidth - 2)
-                bc.threatFs:SetText('+' .. format.FormatNumber(data.threat - state.threats[state.name].threat))
+                bc.threatFs:SetText('+' .. format.FormatNumber(data.threat - ownThreat))
 
                 local colorLimit = 50
 
-                if state.threats[state.name].perc >= 0 and state.threats[state.name].perc < colorLimit then
-                    bc.bg:SetVertexColor(state.threats[state.name].perc / colorLimit, 1, 0, 0.9)
-                elseif state.threats[state.name].perc >= colorLimit then
-                    bc.bg:SetVertexColor(1, 1 - (state.threats[state.name].perc - colorLimit) / colorLimit, 0, 0.9)
+                if ownPercent >= 0 and ownPercent < colorLimit then
+                    bc.bg:SetVertexColor(ownPercent / colorLimit, 1, 0, 0.9)
+                elseif ownPercent >= colorLimit then
+                    bc.bg:SetVertexColor(1, 1 - (ownPercent - colorLimit) / colorLimit, 0, 0.9)
                 end
 
-                if state.tankName == state.name then
+                if tankName == playerName then
                     bc.bg:SetVertexColor(1, 0, 0, 1)
                     bc.percFs:SetText('')
                 end
@@ -387,7 +397,7 @@ function Module.UpdateUI(sorted, instant)
 
             end
 
-            if name == state.name then
+            if name == playerName then
                 bc.bg:SetVertexColor(1, 0.2, 0.2, 1)
             end
 
@@ -404,22 +414,24 @@ function Module.UpdateTankMode()
     for i = 1, 5 do _G['TMEF' .. i]:Hide() end
     _G['TWTMainTankModeWindow']:SetHeight(0)
     local i = 0
-    for guid, data in next, state.tankModeThreats do
+    local guid, creature, name, percent = reader.NextTankMode()
+    while guid do
         i = i + 1
         if i > 5 then break end
         _G['TWTMainTankModeWindow']:SetHeight(i * 25 + Module.TankTitleHeight())
-        _G['TMEF' .. i .. 'Target']:SetText(data.creature)
-        _G['TMEF' .. i .. 'Player']:SetText(constants.classColors[client.GetClass(data.name)].c .. data.name)
-        _G['TMEF' .. i .. 'Perc']:SetText(format.Round(data.perc) .. '%')
+        _G['TMEF' .. i .. 'Target']:SetText(creature)
+        _G['TMEF' .. i .. 'Player']:SetText(constants.classColors[client.GetClass(name)].c .. name)
+        _G['TMEF' .. i .. 'Perc']:SetText(format.Round(percent) .. '%')
         _G['TMEF' .. i .. 'TargetButton']:SetID(guid)
         _G['TMEF' .. i]:SetPoint("TOPLEFT", _G["TWTMainTankModeWindow"], "TOPLEFT", 0, -Module.TankTitleHeight() - (i - 1) * 25)
         _G['TMEF' .. i .. 'RaidTargetIcon']:Hide()
-        if data.perc >= 0 and data.perc < 50 then
-            _G['TMEF' .. i .. 'BG']:SetVertexColor(data.perc / 50, 1, 0, 0.5)
+        if percent >= 0 and percent < 50 then
+            _G['TMEF' .. i .. 'BG']:SetVertexColor(percent / 50, 1, 0, 0.5)
         else
-            _G['TMEF' .. i .. 'BG']:SetVertexColor(1, 1 - (data.perc - 50) / 50, 0, 0.5)
+            _G['TMEF' .. i .. 'BG']:SetVertexColor(1, 1 - (percent - 50) / 50, 0, 0.5)
         end
         _G['TMEF' .. i]:Show()
+        guid, creature, name, percent = reader.NextTankMode(guid)
     end
 end
 
@@ -562,19 +574,20 @@ function Module.UpdateWithAddon()
 
     local rosterList = ''
     local i = 0
-    for n, data in next, state.addonStatus do
+    local n, class, status, version = reader.NextPeer()
+    while n do
         i = i + 1
         local versionText = '|cff888888   -   '
-        if data.status == 'offline' then versionText = '|cffff0000offline' end
-        if data.status == 'received' then
-            local incomingVersion, currentVersion = format.ParseVersion(data.version), format.ParseVersion(constants.addonVer)
+        if status == 'offline' then versionText = '|cffff0000offline' end
+        if status == 'received' then
+            local incomingVersion, currentVersion = format.ParseVersion(version), format.ParseVersion(constants.addonVer)
             local color = ''
             if incomingVersion == currentVersion then color = constants.classColors.hunter.c end
             if incomingVersion < currentVersion then color = '|cffff1111' end
             if incomingVersion + 1 == currentVersion then color = '|cffff8810' end
-            versionText = '    ' .. color .. data.version
+            versionText = '    ' .. color .. version
         end
-        rosterList = rosterList .. constants.classColors[data.class].c .. n .. __repeat(' ', 12 - __strlen(n)) .. ' ' .. versionText .. ' |cff888888'
+        rosterList = rosterList .. constants.classColors[class].c .. n .. __repeat(' ', 12 - __strlen(n)) .. ' ' .. versionText .. ' |cff888888'
         if i < 4 then
             rosterList = rosterList .. '| '
         end
@@ -582,9 +595,10 @@ function Module.UpdateWithAddon()
             rosterList = rosterList .. '\n'
             i = 0
         end
+        n, class, status, version = reader.NextPeer(n)
     end
     _G['TWTWithAddonListText']:SetText(rosterList)
-    _G['TWTWithAddonListTitle']:SetText('Addon Raid Status ' .. state.withAddon .. '/' .. client.GetRaidCount())
+    _G['TWTWithAddonListTitle']:SetText('Addon Raid Status ' .. reader.GetPeerCount() .. '/' .. client.GetRaidCount())
 end
 
 function Module.CreateAnimator()

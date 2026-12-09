@@ -16,7 +16,8 @@ function Module.RenderWindows(instant)
     if d.screen.IsMainVisible() then
         d.screen.HideThreatFrames(true)
         if (d.state.inCombat == true or d.settingsScreen.IsVisible()) and d.getTargetName() ~= '' then
-            d.screen.UpdateUI(model.cachedSort or source.SortThreats(model.threats), instant)
+            if not model.cachedSort then source.SortThreats(model.threats) end
+            d.screen.UpdateUI(instant)
         else
             d.screen.StopAnimation()
         end
