@@ -12,6 +12,17 @@ end
 
 function Module.SetFrameLevels() main.SetFrameLevels() end
 
+function Module.ApplyWindowDimensions(requestedBarHeight)
+    local width, height, barHeight = settings.NormalizeLayout(main.GetWindowWidth(), main.HeaderHeight(), requestedBarHeight)
+    screen.SetFrameHeight(barHeight)
+    main.ApplyWindowDimensions(width, height)
+end
+
+function Module.SetColumnLabels()
+    main.SetColumnLabels()
+    Module.ApplyWindowDimensions()
+end
+
 function Module.InitializeControls()
     if settings.Get('tankMode') then screen.SetTankModeControls(true) end
     main.InitializePresentation()
@@ -25,7 +36,7 @@ function Module.InitializeControls()
     main.UpdateTitleBarText()
     screen.UpdateSettingsTabs(1)
     indicators.CheckTargetFrames()
-    main.ApplyWindowDimensions()
+    Module.ApplyWindowDimensions(screen.GetFrameHeight())
     appearance.BuildAppearanceSettings()
     dependencies.applyAppearance()
     dependencies.applyVisibility()
@@ -36,14 +47,14 @@ end
 function Module.RefreshAppearanceControls() appearance.RefreshAppearanceControls() end
 
 local function refreshAppearance(resize)
-    if resize then main.ApplyWindowDimensions() end
+    if resize then Module.ApplyWindowDimensions() end
     dependencies.refresh('appearance')
     dependencies.applyAppearance()
 end
 
 function Module.SetWindowSize(width, height)
     settings.SetWindowSize(width, height)
-    main.ApplyWindowDimensions()
+    Module.ApplyWindowDimensions()
     dependencies.refresh('windowSize')
     appearance.RefreshAppearanceControls()
 end
@@ -70,8 +81,7 @@ function Module.ResetAppearance()
 end
 
 function Module.SetFrameHeight(value)
-    settings.Set('barHeight', value)
-    main.ApplyWindowDimensions()
+    Module.ApplyWindowDimensions(value)
     dependencies.refresh('FrameHeightSlider_OnValueChanged')
 end
 
@@ -124,7 +134,7 @@ function Module.TWTChangeSetting_OnClick(checked, code)
             dependencies.applyVisibility()
         else
             screen.SetTankModeControls(false)
-            main.SetTankVisible(false)
+            dependencies.applyVisibility()
         end
     end
     if code == 'aggroSound' and checked and not dependencies.isPlayerInCombat() then

@@ -7,7 +7,9 @@ function Module.Bind(value)
     twtdebug, has_superwow = value.diagnostics.Debug, value.hasSuperwow
 end
 function Module.CombatStart(startforced)
+    local releasedPreview = dependencies.preview.Release()
     if runtime.inCombat == true and startforced ~= true then
+        if releasedPreview then dependencies.presentation.UpdateUI('realTarget') end
         return
     end
     runtime.inCombat = true
@@ -33,7 +35,6 @@ function Module.CombatStart(startforced)
     dependencies.presentation.UpdateUI('combatStart')
 
     runtime.queryFrame:Show()
-    dependencies.screen.StartAnimation()
 
     dependencies.settingsController.TWTTankModeWindowChangeStick_OnClick()
 
@@ -57,17 +58,9 @@ function Module.CombatEnd()
 
     dependencies.threat.Reset()
 
-    if dependencies.settings.Get().hideOOC then
-        dependencies.screen.SetMainVisible(false)
-    end
-
     dependencies.presentation.UpdateUI('combatEnd')
 
     dependencies.screen.StopAnimation()
-
-    if dependencies.settings.Get().tankMode then
-        dependencies.screen.SetTankVisible(false)
-    end
 
     dependencies.indicators.HideWarning()
 
@@ -188,10 +181,6 @@ function Module.Start()
                 return false
             end
             if dependencies.client.UnitAffectingCombat('target') then
-                if runtime.previewActive then
-                    runtime.previewActive = false
-                    dependencies.target.Refresh()
-                end
                 Module.CombatStart()
                 if runtime.targetName == '' then
                     twtdebug('threatQuery target = blank ')

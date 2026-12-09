@@ -4,6 +4,9 @@ TWT.Services.ThreatPreviewService = {}
 local Module = TWT.Services.ThreatPreviewService
 
 function Module.Apply(state)
+    state.tankName = 'Tenk'
+    state.targetName = 'Patchwerk TEST'
+    state.cachedSort = nil
     state.roles['Tenk'] = 'ability_warrior_defensivestance'
     state.roles['Chad'] = 'spell_holy_auraoflight'
     state.roles[state.name] = 'ability_hunter_pet_turtle'

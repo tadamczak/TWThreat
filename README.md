@@ -1,10 +1,14 @@
-# TWThreat v1.4.0-dev.4
+# TWThreat v1.4.0-dev.5
 Threat Meter for Turtle WoW
 Installs independently as `TWThreat`; BootyLib and BootySuite are not required.
 <br>
 Requirements: in `party` or `raid`, attacking `elite` creatures or `bosses`.
 <br>
 ## Changes
+
+### 1.4.0-dev.5
+- Stop bar animation when the window is hidden or the bars have settled; threat tracking and target indicators continue.
+- Keep settings previews separate from live threat data and show the latest data when the window returns.
 
 ### 1.4.0-dev.2
 - Fix version-check errors in groups and keep version announcements compatible with older TWThreat clients.

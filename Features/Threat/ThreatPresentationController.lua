@@ -9,22 +9,35 @@ function Module.UpdateIndicators(percent)
     if percent == -1 then dependencies.screen.UpdateTitleBarText() end
     return dependencies.indicators.UpdateTargetFrameThreatIndicators(percent)
 end
+function Module.RenderWindows(instant)
+    local d = dependencies
+    local source = d.getThreat()
+    local model = source.GetState()
+    if d.screen.IsMainVisible() then
+        d.screen.HideThreatFrames(true)
+        if (d.state.inCombat == true or d.settingsScreen.IsVisible()) and d.getTargetName() ~= '' then
+            d.screen.UpdateUI(model.cachedSort or source.SortThreats(model.threats), instant)
+        else
+            d.screen.StopAnimation()
+        end
+    end
+    if d.screen.IsTankVisible() then d.screen.UpdateTankMode() end
+end
 function Module.UpdateUI(reason)
     local d = dependencies
-    local config, model = d.settings.Get(), d.threat.GetState()
+    local source = d.getThreat()
+    local config, model = d.settings.Get(), source.GetState()
     d.screen.UpdateDiagnostics(d.diagnostics)
     d.diagnostics.uiUpdates = d.diagnostics.uiUpdates + 1
-    d.visibility.ApplyVisibility()
-    d.screen.StartAnimation()
-    d.screen.HideThreatFrames()
+    local mainShown = d.visibility.ApplyVisibility(true)
     if d.state.inCombat ~= true and not d.settingsScreen.IsVisible() then
         Module.UpdateIndicators(-1)
+        Module.RenderWindows(mainShown)
         return false
     end
-    if d.state.targetName == '' then return false end
-    -- Keep the legacy settings presentation's tank identity without a view writing model state.
-    if d.settingsScreen.IsVisible() and not d.client.UnitAffectingCombat('player') then d.threat.SetTankName('Tenk') end
-    local sorted = d.threat.SortThreats(model.threats)
+    local targetName = d.getTargetName()
+    if targetName == '' then Module.RenderWindows(mainShown); return false end
+    local sorted = source.SortThreats(model.threats)
     -- Eligibility stays equivalent to the original row loop, independent of executing the renderer.
     local own = model.threats[model.name]
     if own then
@@ -32,12 +45,11 @@ function Module.UpdateUI(reason)
             if index > config.visibleBars then break end
             if entry.name == model.name then
                 d.warnings.Update(model.name, own)
-                d.screen.UpdateTitleBarText(d.state.targetName .. ' (' .. d.format.Round(own.perc) .. '%)')
+                d.screen.UpdateTitleBarText(targetName .. ' (' .. d.format.Round(own.perc) .. '%)')
                 Module.UpdateIndicators(own.perc)
                 break
             end
         end
     end
-    d.screen.UpdateUI(sorted)
-    d.visibility.ApplyVisibility()
+    Module.RenderWindows(mainShown)
 end

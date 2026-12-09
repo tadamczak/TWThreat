@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0-dev.5
+
+- Stop hidden and settled bar animation while threat tracking and independent indicators continue.
+- Keep settings preview data separate from live threat, including tank identity, roles and history.
+- Give layout normalization and TankMode visibility single owners, without changing window appearance or standalone installation.
+
 ## 1.4.0-dev.4
 
 - Complete ownership boundaries for target actions, saved settings, peer data and window presentation.

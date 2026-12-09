@@ -7,10 +7,7 @@ function Module.IsUpdateNotified() return notified end
 
 function Module.HandleThreatPacket(packet)
     local d = dependencies
-    if d.state.previewActive then
-        d.state.previewActive = false
-        d.target.Refresh()
-    end
+    d.preview.Release()
     d.threat.ApplyThreatPacket(packet)
     d.presentation.UpdateUI()
 end

@@ -3,6 +3,7 @@ local TWT = _G.TWT
 TWT.Features.SettingsScreen = {}
 local Module = TWT.Features.SettingsScreen
 local getSettings, actions, fonts, classColor
+local syncingFrameHeight = false
 
 function Module.Bind(dependencies)
     getSettings, actions = dependencies.getSettings, dependencies.actions
@@ -15,7 +16,11 @@ function Module.SetVisible(visible)
 end
 function Module.GetAppearanceParent() return _G.TWTMainSettingsTab4 end
 function Module.GetFrameHeight() return _G.TWTMainSettingsFrameHeightSlider:GetValue() end
-function Module.SetFrameHeight(value) _G.TWTMainSettingsFrameHeightSlider:SetValue(value) end
+function Module.SetFrameHeight(value)
+    syncingFrameHeight = true
+    _G.TWTMainSettingsFrameHeightSlider:SetValue(value)
+    syncingFrameHeight = false
+end
 function Module.SetFrameLevels() return actions.SetFrameLevels() end
 function Module.InitializeControls() return actions.InitializeControls() end
 
@@ -34,8 +39,8 @@ end
 
 function Module.InitializeSliders()
     local config = getSettings()
-    -- Native SetValue invokes the existing callbacks in this order.
-    _G.TWTMainSettingsFrameHeightSlider:SetValue(config.barHeight)
+    -- Layout is committed by the controller after the controls are initialized.
+    Module.SetFrameHeight(config.barHeight)
     _G.TWTMainSettingsWindowScaleSlider:SetValue(config.windowScale)
     _G.TWTMainSettingsCombatAlphaSlider:SetValue(config.combatAlpha)
     _G.TWTMainSettingsOOCAlphaSlider:SetValue(config.oocAlpha)
@@ -105,7 +110,9 @@ function Module.TWTFontButton_OnClick()
 end
 
 -- XML callbacks read their own control and forward an intent to the controller.
-function Module.FrameHeightSlider_OnValueChanged() return actions.SetFrameHeight(Module.GetFrameHeight()) end
+function Module.FrameHeightSlider_OnValueChanged()
+    if not syncingFrameHeight then return actions.SetFrameHeight(Module.GetFrameHeight()) end
+end
 function Module.WindowScaleSlider_OnValueChanged() return actions.SetWindowScale(_G.TWTMainSettingsWindowScaleSlider:GetValue()) end
 function Module.CombatOpacitySlider_OnValueChanged() return actions.SetCombatAlpha(_G.TWTMainSettingsCombatAlphaSlider:GetValue()) end
 function Module.OOCombatSlider_OnValueChanged() return actions.SetOOCAlpha(_G.TWTMainSettingsOOCAlphaSlider:GetValue()) end

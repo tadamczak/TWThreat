@@ -78,6 +78,10 @@ function Module.SelectHealerMasterTarget()
     dependencies.diagnostics.HealerTargetRequested(name, dependencies.roster.GetClass(name))
 end
 function Module.SelectTankTarget(index)
+    if runtime.previewActive then
+        dependencies.diagnostics.Print('Cannot target tankmode target.')
+        return false
+    end
     local record = dependencies.threat.GetState().tankModeThreats[tostring(index)]
     if record then
         local unit = dependencies.roster.GetState().units[index]

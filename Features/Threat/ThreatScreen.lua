@@ -2,14 +2,12 @@ local _G = _G or getfenv()
 local Module = {}
 _G.TWT.Features.ThreatScreen = Module
 local settings, state, constants, format, skins, client
-local syncHeightSlider
 local view = { windowWidth = 300, nameLimit = 30, barCache = {}, threatsFrames = {} }
 local __repeat, __strlen, __substr = string.rep, string.len, string.sub
 
 function Module.Bind(dependencies)
     settings, state, constants = dependencies.settings, dependencies.state, dependencies.constants
     format, skins, client = dependencies.format, dependencies.skins, dependencies.client
-    syncHeightSlider = dependencies.syncHeightSlider
 end
 
 function Module.GetViewState() return view end
@@ -115,8 +113,11 @@ function Module.SetDebugVisible(visible)
 end
 
 function Module.SetMainVisible(visible)
-    if visible then _G.TWTMain:Show() else _G.TWTMain:Hide() end
+    if visible then _G.TWTMain:Show()
+    else _G.TWTMain:Hide(); Module.StopAnimation() end
 end
+function Module.IsMainVisible() return _G.TWTMain:IsVisible() end
+function Module.IsTankVisible() return _G.TWTMainTankModeWindow:IsVisible() end
 
 function Module.SetTankVisible(visible)
     if visible then _G.TWTMainTankModeWindow:Show() else _G.TWTMainTankModeWindow:Hide() end
@@ -127,11 +128,16 @@ function Module.ShowPeerVersions()
 end
 
 function Module.StartAnimation()
-    if not view.barAnimator:IsVisible() then view.barAnimator:Show() end
+    if Module.IsMainVisible() and next(view.barAnimator.frames) then
+        view.barAnimator:SetScript('OnUpdate', view.animationUpdate)
+        view.barAnimator:Show()
+    end
 end
 
 function Module.StopAnimation()
     view.barAnimator:Hide()
+    view.barAnimator:SetScript('OnUpdate', nil)
+    for key in pairs(view.barAnimator.frames) do view.barAnimator.frames[key] = nil end
 end
 
 local function layoutColumn(label, width, offset, header, enabled)
@@ -160,21 +166,9 @@ function Module.HeaderHeight()
     return Module.TitleHeight() + (config.labelRow and 20 or 0)
 end
 
-function Module.ApplyWindowDimensions()
+function Module.ApplyWindowDimensions(width, height)
     local config = settings.Get()
-    local minHeight = ((config.appearance and config.appearance.barFontSize) or 15) + 3
-    if config.barHeight < minHeight then
-        settings.SetLayout(minHeight, config.visibleBars)
-        syncHeightSlider(minHeight)
-    end
-    local width = config.windowWidth or view.windowWidth
-    local height = config.windowHeight or
-            (config.barHeight * config.visibleBars + Module.HeaderHeight())
-    width = math.max(190, math.min(800, width))
-    height = math.max(80, math.min(600, height))
     view.windowWidth = width
-    settings.SetLayout(config.barHeight, math.max(1, math.min(constants.maxBars,
-            math.floor((height - Module.HeaderHeight()) / config.barHeight))))
     _G['TWTMain']:SetWidth(width)
     _G['TWTMain']:SetHeight(height)
     _G['TWTMain']:SetMinResize(190, 80)
@@ -239,10 +233,10 @@ function Module.UpdateDiagnostics(diagnostics)
     end
 end
 
-function Module.UpdateUI(sorted)
+function Module.UpdateUI(sorted, instant)
     local config = settings.Get()
     local index = 0
-
+    Module.StopAnimation()
 
     -- check if font changed since last apply
     local fontChanged = view.lastAppliedFont ~= config.font
@@ -356,7 +350,7 @@ function Module.UpdateUI(sorted)
             if name == state.name then
                 bc.threatFs:SetText(format.FormatNumber(data.threat))
 
-                if data.perc == 0 then view.barAnimator:animateTo(index, empty) else view.barAnimator:animateTo(index, data.perc) end
+                if data.perc == 0 then view.barAnimator:animateTo(index, empty) else view.barAnimator:animateTo(index, data.perc, instant) end
 
             elseif name == constants.AGRO then
 
@@ -380,7 +374,7 @@ function Module.UpdateUI(sorted)
 
             else
 
-                view.barAnimator:animateTo(index, data.perc)
+                view.barAnimator:animateTo(index, data.perc, instant)
 
                 bc.threatFs:SetText(format.FormatNumber(data.threat))
                 bc.bg:SetVertexColor(color.r, color.g, color.b, 0.9)
@@ -403,52 +397,28 @@ function Module.UpdateUI(sorted)
 
     end
 
-    if config.tankMode then
+end
 
-        _G['TMEF1']:Hide()
-        _G['TMEF2']:Hide()
-        _G['TMEF3']:Hide()
-        _G['TMEF4']:Hide()
-        _G['TMEF5']:Hide()
-
-        _G['TWTMainTankModeWindow']:SetHeight(0)
-
-        local tmCount = 0
-        for _ in next, state.tankModeThreats do tmCount = tmCount + 1 end
-        if tmCount > 1 then
-
-            local i = 0
-            for guid, data in next, state.tankModeThreats do
-
-                i = i + 1
-                if i > 5 then
-                    break
-                end
-                _G['TWTMainTankModeWindow']:SetHeight(i * 25 + Module.TankTitleHeight())
-
-                _G['TMEF' .. i .. 'Target']:SetText(data.creature)
-                _G['TMEF' .. i .. 'Player']:SetText(constants.classColors[client.GetClass(data.name)].c .. data.name)
-                _G['TMEF' .. i .. 'Perc']:SetText(format.Round(data.perc) .. '%')
-                _G['TMEF' .. i .. 'TargetButton']:SetID(guid)
-                _G['TMEF' .. i]:SetPoint("TOPLEFT", _G["TWTMainTankModeWindow"], "TOPLEFT", 0, -Module.TankTitleHeight() - (i - 1) * 25)
-
-                _G['TMEF' .. i .. 'RaidTargetIcon']:Hide()
-
-                if data.perc >= 0 and data.perc < 50 then
-                    _G['TMEF' .. i .. 'BG']:SetVertexColor(data.perc / 50, 1, 0, 0.5)
-                else
-                    _G['TMEF' .. i .. 'BG']:SetVertexColor(1, 1 - (data.perc - 50) / 50, 0, 0.5)
-                end
-
-                _G['TMEF' .. i]:Show()
-
-            end
-
+function Module.UpdateTankMode()
+    for i = 1, 5 do _G['TMEF' .. i]:Hide() end
+    _G['TWTMainTankModeWindow']:SetHeight(0)
+    local i = 0
+    for guid, data in next, state.tankModeThreats do
+        i = i + 1
+        if i > 5 then break end
+        _G['TWTMainTankModeWindow']:SetHeight(i * 25 + Module.TankTitleHeight())
+        _G['TMEF' .. i .. 'Target']:SetText(data.creature)
+        _G['TMEF' .. i .. 'Player']:SetText(constants.classColors[client.GetClass(data.name)].c .. data.name)
+        _G['TMEF' .. i .. 'Perc']:SetText(format.Round(data.perc) .. '%')
+        _G['TMEF' .. i .. 'TargetButton']:SetID(guid)
+        _G['TMEF' .. i]:SetPoint("TOPLEFT", _G["TWTMainTankModeWindow"], "TOPLEFT", 0, -Module.TankTitleHeight() - (i - 1) * 25)
+        _G['TMEF' .. i .. 'RaidTargetIcon']:Hide()
+        if data.perc >= 0 and data.perc < 50 then
+            _G['TMEF' .. i .. 'BG']:SetVertexColor(data.perc / 50, 1, 0, 0.5)
         else
-            _G['TWTMainTankModeWindow']:Hide()
+            _G['TMEF' .. i .. 'BG']:SetVertexColor(1, 1 - (data.perc - 50) / 50, 0, 0.5)
         end
-    else
-        _G['TWTMainTankModeWindow']:Hide()
+        _G['TMEF' .. i]:Show()
     end
 end
 
@@ -516,7 +486,8 @@ function Module.SetColumnLabels()
 end
 
 function Module.SetMinMaxResize()
-    Module.ApplyWindowDimensions()
+    _G.TWTMain:SetMinResize(190, 80)
+    _G.TWTMain:SetMaxResize(800, 600)
 end
 
 function Module.SetBarLabels(perc, threat, tps)
@@ -628,6 +599,7 @@ function Module.CreateAnimator()
       if perc == nil then
         -- stop animating this bar
         self.frames[frameName] = nil
+        if not next(self.frames) then Module.StopAnimation() end
         return
       end
 
@@ -635,20 +607,19 @@ function Module.CreateAnimator()
       local maxW = view.windowWidth - 2
       local targetW = math.floor(maxW * math.min(perc,100) / 100 + 0.5)
 
-      if instant then
+      if instant or not Module.IsMainVisible() or math.abs(bar:GetWidth() - targetW) < 1 then
         bar:SetWidth(targetW)
         self.frames[frameName] = nil
+        if not next(self.frames) then Module.StopAnimation() end
       else
         -- store the new target
         self.frames[frameName] = targetW
+        Module.StartAnimation()
       end
     end
 
-    view.barAnimator:SetScript("OnShow", function()
-      this.frames = {}
-    end)
-
-    view.barAnimator:SetScript("OnUpdate", function()
+    view.animationUpdate = function()
+      if not Module.IsMainVisible() then Module.StopAnimation(); return end
       -- smoothing factor: how quickly bars chase their target (higher = snappier)
       local SMOOTHING = 6
       local elapsed = arg1
@@ -672,6 +643,7 @@ function Module.CreateAnimator()
           this.frames[frameName] = nil
         end
       end
-    end)
+      if not next(this.frames) then Module.StopAnimation() end
+    end
 
     end

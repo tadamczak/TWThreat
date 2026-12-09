@@ -12,7 +12,7 @@ local protocol = {threatApi='TWTv4=',tankModeApi='TMTv1=',prefix='TWT',UDTS='TWT
 local tracking = {targetName='',healerMasterTarget='',inCombat=false,channel='RAID',updateSpeed=0.5}
 local model = {name=identity.name,class=identity.class,AGRO=protocol.AGRO,threatApi=protocol.threatApi,tankModeApi=protocol.tankModeApi,
     threats={},tankModeThreats={},history={},roles={},tankName='',shouldRelay=false,relayTo={}}
-settings.Bind({minBars=5,classColor=TWT.classColors[identity.class],textures=TWT.AppearanceConstants.Textures,colorDefaults=TWT.AppearanceConstants.Colors})
+settings.Bind({minBars=5,maxBars=11,classColor=TWT.classColors[identity.class],textures=TWT.AppearanceConstants.Textures,colorDefaults=TWT.AppearanceConstants.Colors})
 diagnostics.Bind({settings=settings,color=TWT.classColors[identity.class].c,colors=TWT.classColors,version=identity.version})
 client.Bind({prefix=protocol.prefix,queryPrefix=protocol.UDTS,tracking=tracking,settings=settings,version=identity.version,
     parseVersion=TWT.Services.VersionService.Parse,targetRaidSymbolFromUnit=function(unit,index) return TWT.targetRaidSymbolFromUnit(unit,index) end})
@@ -21,18 +21,29 @@ local rosterState = roster.GetState()
 local threat = format.Create(model,{time=client.Time,getClass=roster.GetClass,
     playerClass=function() return string.lower(client.UnitClass('player')) end,
     targetName=client.TargetName,targetIsPlayer=function() return client.UnitIsPlayer('target') end,send=client.Send,debug=diagnostics.Debug})
+-- Preview has its own rows, roles and sort cache; packets always enter `threat`.
+local sampleModel = {name=identity.name,class=identity.class,AGRO=protocol.AGRO,
+    threats={},tankModeThreats={},history={},roles={},tankName='',targetName='Patchwerk TEST'}
+local sample = format.Create(sampleModel,{time=client.Time,debug=diagnostics.Debug})
+local function getPresentedThreat() if tracking.previewActive then return sample end; return threat end
+local function getPresentedTargetName() if tracking.previewActive then return sampleModel.targetName end; return tracking.targetName end
 
 -- A read-only presentation projection exposes no frames or command entry points.
 local displayOwners = {threats=model,tankModeThreats=model,roles=model,tankName=model,name=model,class=model,cachedSort=model,
     targetName=tracking,addonStatus=rosterState,withAddon=rosterState}
-local display = setmetatable({}, {__index=function(_,key) local owner=displayOwners[key]; if owner then return owner[key] end end,
+local display = setmetatable({}, {__index=function(_,key)
+    if key=='targetName' then return getPresentedTargetName() end
+    local owner=displayOwners[key]
+    if owner==model then owner=getPresentedThreat().GetState() end
+    if owner then return owner[key] end
+end,
     __newindex=function() error('Presentation cannot write the threat model') end})
 local constants = {AGRO=protocol.AGRO,classColors=TWT.classColors,classCoords=TWT.classCoords,windowStartWidth=300,maxBars=11,
     addonName=identity.addonName,addonVer=identity.version}
 local displayFormat = {Round=format.Round,FormatNumber=format.FormatNumber,ParseVersion=TWT.Services.VersionService.Parse}
 local function applyAppearance() skins.ApplyAppearance(); appearance.RefreshAppearanceControls() end
-main.Bind({settings=settings,state=display,constants=constants,format=displayFormat,skins=skins,
-    syncHeightSlider=settingsScreen.SetFrameHeight,client={GetClass=roster.GetClass,GetRaidCount=client.GetNumRaidMembers,GetTime=client.GetTime,TargetRaidIcon=client.TargetRaidIcon}})
+main.Bind({settings={Get=settings.Get},state=display,constants=constants,format=displayFormat,skins=skins,
+    client={GetClass=roster.GetClass,GetRaidCount=client.GetNumRaidMembers,GetTime=client.GetTime,TargetRaidIcon=client.TargetRaidIcon}})
 skins.Bind({settings=settings,textures=TWT.AppearanceConstants.Textures,constants=constants,playerName=identity.name,mainScreen=main})
 indicators.Bind({settings=settings,state=display,format={Round=format.Round,UnitNameForTitle=main.UnitNameForTitle},client=client})
 warnings.Bind({settings=settings,client=client,effects=indicators})
@@ -44,16 +55,17 @@ actions.Bind({settings=settings,screen=settingsScreen,appearance=appearance,main
     print=diagnostics.Print,playWarningSound=indicators.PlayWarningSound,queryWho=messages.QueryWho,
     selectHealerMasterTarget=target.SelectHealerMasterTarget,removeHealerMasterTarget=target.RemoveHealerMasterTarget,selectTankTarget=target.SelectTankTarget,
     fonts=TWT.fonts,addonName=identity.addonName,addonVersion=identity.version})
-visibility.Bind({settings=settings,client=client,settingsScreen=settingsScreen,state=tracking,threat=threat,screen=main})
-presentation.Bind({settings=settings,threat=threat,state=tracking,screen=main,settingsScreen=settingsScreen,indicators=indicators,
+visibility.Bind({settings=settings,client=client,settingsScreen=settingsScreen,state=tracking,getThreat=getPresentedThreat,screen=main,
+    renderWindows=presentation.RenderWindows})
+presentation.Bind({settings=settings,getThreat=getPresentedThreat,getTargetName=getPresentedTargetName,state=tracking,screen=main,settingsScreen=settingsScreen,indicators=indicators,
     warnings=warnings,visibility=visibility,client=client,format=format,diagnostics=diagnostics})
 target.Bind({state=tracking,client=client,identity=identity,roster=roster,threat=threat,screen=main,settingsScreen=settingsScreen,
     indicators=indicators,presentation=presentation,diagnostics=diagnostics})
 messages.Bind({state=tracking,client=client,identity=identity,protocol=protocol,roster=roster,threat=threat,screen=main,
-    target=target,presentation=presentation,diagnostics=diagnostics,split=format.Split,parseVersion=TWT.Services.VersionService.Parse})
-preview.Bind({state=tracking,client=client,threat=threat,applyPreview=TWT.Services.ThreatPreviewService.Apply,target=target,presentation=presentation,lifecycle=lifecycle})
+    preview=preview,presentation=presentation,diagnostics=diagnostics,split=format.Split,parseVersion=TWT.Services.VersionService.Parse})
+preview.Bind({state=tracking,client=client,sample=sample,applyPreview=TWT.Services.ThreatPreviewService.Apply,target=target,presentation=presentation})
 lifecycle.Bind({state=tracking,client=client,roster=roster,threat=threat,screen=main,settings=settings,settingsScreen=settingsScreen,
-    settingsController=actions,indicators=indicators,target=target,messages=messages,presentation=presentation,visibility=visibility,
+    settingsController=actions,indicators=indicators,target=target,messages=messages,presentation=presentation,visibility=visibility,preview=preview,
     diagnostics=diagnostics,format=format,hasSuperwow=identity.hasSuperwow})
 TWT.Core.Commands.Bind({settings=settings,state=tracking,diagnostics=diagnostics,screen=main,settingsController=actions,
     visibility=visibility,messages=messages,identity=identity})
@@ -64,6 +76,7 @@ TWT.Runtime = {model=model,tracking=tracking,roster=rosterState,
     services={threat=threat,roster=roster}}
 TWT.threatService = threat
 local legacyOwners = {}
+local presentedFields = {threats=true,tankModeThreats=true,roles=true,tankName=true,cachedSort=true}
 local function expose(owner, keys) for _,key in keys do legacyOwners[key]=owner end end
 expose(model,{'name','class','AGRO','threats','tankModeThreats','history','roles','tankName','cachedSort','shouldRelay','threatApi','tankModeApi'})
 expose(tracking,{'targetName','healerMasterTarget','inCombat','channel','updateSpeed','previewActive','autoShowSuppressed','queue_hide','lastPacketTime','eventFrame'})
@@ -78,9 +91,14 @@ setmetatable(TWT,{__index=function(_,key)
     if key=='hasSuperwow' then return identity.hasSuperwow end
     if key=='hooks' then return client.GetHooks() end
     if key=='showedUpdateNotification' then return messages.IsUpdateNotified() end
-    local owner=legacyOwners[key]; if owner then return owner[key] end
+    if key=='targetName' then return getPresentedTargetName() end
+    local owner=legacyOwners[key]; if presentedFields[key] then owner=getPresentedThreat().GetState() end
+    if owner then return owner[key] end
     return protocol[key]
-end,__newindex=function(t,key,value) local owner=legacyOwners[key]; if owner then owner[key]=value else rawset(t,key,value) end end})
+end,__newindex=function(t,key,value)
+    local owner=legacyOwners[key]; if presentedFields[key] then owner=getPresentedThreat().GetState() end
+    if owner then owner[key]=value else rawset(t,key,value) end
+end})
 TWT.saveWindowPoint = settings.SetWindowCenter
 -- Keep the existing Lua/XML entry points while each provider owns its implementation.
 TWT.initAppearance = TWT.Core.Settings.InitializeAppearance
@@ -93,13 +111,13 @@ TWT.applyVisibility = TWT.Features.VisibilityController.ApplyVisibility
 TWT.titleHeight = TWT.Features.ThreatScreen.TitleHeight
 TWT.tankTitleHeight = TWT.Features.ThreatScreen.TankTitleHeight
 TWT.headerHeight = TWT.Features.ThreatScreen.HeaderHeight
-TWT.applyWindowDimensions = TWT.Features.ThreatScreen.ApplyWindowDimensions
+TWT.applyWindowDimensions = actions.ApplyWindowDimensions
 TWT.layoutLabels = TWT.Features.ThreatScreen.LayoutLabels
 TWT.setWindowSize = actions.SetWindowSize
 TWT.hideThreatFrames = TWT.Features.ThreatScreen.HideThreatFrames
 TWT.updateUI = presentation.UpdateUI
-TWT.setColumnLabels = TWT.Features.ThreatScreen.SetColumnLabels
-TWT.setMinMaxResize = TWT.Features.ThreatScreen.SetMinMaxResize
+TWT.setColumnLabels = actions.SetColumnLabels
+TWT.setMinMaxResize = actions.ApplyWindowDimensions
 TWT.setBarLabels = TWT.Features.ThreatScreen.SetBarLabels
 TWT.unitNameForTitle = TWT.Features.ThreatScreen.UnitNameForTitle
 TWT.targetRaidIcon = TWT.Features.ThreatScreen.TargetRaidIcon
@@ -128,10 +146,10 @@ TWT.init = TWT.Core.Lifecycle.Initialize
 
 
 TWT.handleTankModePacket = threat.ApplyTankModePacket
-TWT.calcAGROPerc = threat.CalculateAggro
-TWT.calcTPS = threat.CalculateTPS
-TWT.sortThreats = threat.SortThreats
-TWT.iterCachedSort = threat.IterateSorted
+TWT.calcAGROPerc = function() return getPresentedThreat().CalculateAggro() end
+TWT.calcTPS = function(name) return getPresentedThreat().CalculateTPS(name) end
+TWT.sortThreats = function(rows) return getPresentedThreat().SortThreats(rows) end
+TWT.iterCachedSort = function(rows) return getPresentedThreat().IterateSorted(rows) end
 TWT.ohShitHereWeSortAgain = threat.SortByPercent
 TWT.formatNumber = threat.FormatNumber
 TWT.tableSize = threat.Count

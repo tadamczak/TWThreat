@@ -4,11 +4,11 @@ TWT.Core.Settings = {}
 local Module = TWT.Core.Settings
 
 local floor, min, max = math.floor, math.min, math.max
-local textures, colorDefaults, minBars, classColor
+local textures, colorDefaults, minBars, maxBars, classColor
 
 function Module.Bind(dependencies)
     textures, colorDefaults = dependencies.textures, dependencies.colorDefaults
-    minBars = dependencies.minBars
+    minBars, maxBars = dependencies.minBars, dependencies.maxBars
     classColor = dependencies.classColor or colorDefaults.text
 end
 
@@ -47,7 +47,8 @@ function Module.Initialize(defaultWindowPoint)
     TWT_CONFIG.hideOutOfGroup = TWT_CONFIG.hideOutOfGroup or false
     TWT_CONFIG.font = TWT_CONFIG.font or 'Roboto'
     TWT_CONFIG.barHeight = TWT_CONFIG.barHeight or 20
-    TWT_CONFIG.visibleBars = TWT_CONFIG.visibleBars or minBars
+    -- Resolve the stored row count before deriving an implicit window height.
+    TWT_CONFIG.visibleBars = max(1, min(maxBars, floor(TWT_CONFIG.visibleBars or minBars)))
     TWT_CONFIG.fullScreenGlow = TWT_CONFIG.fullScreenGlow or false
     TWT_CONFIG.aggroSound = TWT_CONFIG.aggroSound or false
     TWT_CONFIG.aggroThreshold = TWT_CONFIG.aggroThreshold or 85
@@ -142,6 +143,18 @@ end
 function Module.SetLayout(barHeight, visibleBars)
     if barHeight ~= nil then TWT_CONFIG.barHeight = barHeight end
     if visibleBars ~= nil then TWT_CONFIG.visibleBars = visibleBars end
+end
+
+function Module.NormalizeLayout(fallbackWidth, headerHeight, requestedBarHeight)
+    local config = TWT_CONFIG
+    local minHeight = ((config.appearance and config.appearance.barFontSize) or 15) + 3
+    local barHeight = max(requestedBarHeight or config.barHeight, minHeight)
+    local width = max(190, min(800, config.windowWidth or fallbackWidth))
+    local height = max(80, min(600, config.windowHeight or
+            (barHeight * config.visibleBars + headerHeight)))
+    local visibleBars = max(1, min(maxBars, floor((height - headerHeight) / barHeight)))
+    Module.SetLayout(barHeight, visibleBars)
+    return width, height, barHeight
 end
 
 function Module.SetAppearance(key, value)
