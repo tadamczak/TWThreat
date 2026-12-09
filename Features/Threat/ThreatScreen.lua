@@ -215,6 +215,7 @@ end
 
 function Module.HideThreatFrames(force)
     if next(state.threats) ~= nil or force then
+        Module.StopAnimation()
         for name in next, view.threatsFrames do
             view.threatsFrames[name]:Hide()
         end

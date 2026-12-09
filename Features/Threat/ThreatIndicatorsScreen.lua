@@ -43,7 +43,7 @@ function Module.PrepareGlowVisibility()
     if config.fullScreenGlow then
         _G['TWTFullScreenGlow']:Show()
     else
-        _G['TWTFullScreenGlow']:Hide()
+        Module.StopGlow()
     end
 end
 
@@ -239,22 +239,35 @@ function Module.PlayWarningSound()
     PlaySoundFile('Interface\\addons\\TWThreat\\sounds\\warn.ogg')
 end
 
-function Module.StartGlow() view.glowFader:Show() end
+function Module.StopGlow()
+    view.glowFader:Hide()
+    view.glowFader:SetScript('OnUpdate', nil)
+    _G.TWTFullScreenGlow:Hide()
+    _G.TWTFullScreenGlow:SetAlpha(0)
+end
+
+function Module.StartGlow()
+    if settings.Get('fullScreenGlow') then view.glowFader:Show()
+    else Module.StopGlow() end
+end
 
 function Module.CreateAnimator()
     view.glowFader = CreateFrame('Frame')
     view.glowFader:Hide()
 
     view.glowFader:SetScript("OnShow", function()
+        if not settings.Get('fullScreenGlow') then Module.StopGlow(); return end
         this.startTime = client.GetTime() - 1
         this.dir = 10
+        this:SetScript('OnUpdate', view.glowUpdate)
         _G['TWTFullScreenGlow']:SetAlpha(0.01)
         _G['TWTFullScreenGlow']:Show()
     end)
     view.glowFader:SetScript("OnHide", function()
         this.startTime = client.GetTime()
+        this:SetScript('OnUpdate', nil)
     end)
-    view.glowFader:SetScript("OnUpdate", function()
+    view.glowUpdate = function()
         local plus = 0.04
         local gt = client.GetTime() * 1000
         local st = (this.startTime + plus) * 1000
@@ -268,11 +281,11 @@ function Module.CreateAnimator()
             _G['TWTFullScreenGlow']:SetAlpha(_G['TWTFullScreenGlow']:GetAlpha() + 0.03 * this.dir)
 
             if _G['TWTFullScreenGlow']:GetAlpha() <= 0 then
-                view.glowFader:Hide()
+                Module.StopGlow()
             end
 
 
         end
-    end)
+    end
 
 end

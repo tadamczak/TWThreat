@@ -129,6 +129,7 @@ function Module.TWTChangeSetting_OnClick(checked, code)
             -- Preserve preview before the historical coupled-option update.
             dependencies.preview(true)
             settings.ApplyOptionPolicy(code)
+            indicators.PrepareGlowVisibility()
             screen.SetTankModeControls(true)
             main.SetStickControlsVisible(true)
             dependencies.applyVisibility()
@@ -140,8 +141,9 @@ function Module.TWTChangeSetting_OnClick(checked, code)
     if code == 'aggroSound' and checked and not dependencies.isPlayerInCombat() then
         dependencies.playWarningSound()
     end
-    if code == 'fullScreenGlow' and checked and not dependencies.isPlayerInCombat() then
-        indicators.StartGlow()
+    if code == 'fullScreenGlow' then
+        if checked and not dependencies.isPlayerInCombat() then indicators.StartGlow() end
+        indicators.PrepareGlowVisibility()
     end
     if code == 'percPFUItop' then
         settings.ApplyOptionPolicy(code)

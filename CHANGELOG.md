@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0-dev.6
+
+- Refresh derived row ordering after threat changes, including packets received while no target is selected.
+- Cancel bar animation when rows are hidden and fullscreen glow when disabled; retain independent threat tracking and warnings.
+
 ## 1.4.0-dev.5
 
 - Stop hidden and settled bar animation while threat tracking and independent indicators continue.

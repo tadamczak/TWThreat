@@ -118,6 +118,7 @@ function ThreatService.Create(state, dependencies)
     end
 
     function service.CalculateAggro()
+        state.cachedSort = nil
         local tankThreat = 0
         for _, data in next, state.threats do
             if data.tank then
@@ -145,6 +146,7 @@ function ThreatService.Create(state, dependencies)
 
     function service.ApplyThreatPacket(packet)
         local playersString = sub(packet, find(packet, state.threatApi) + strlen(state.threatApi), strlen(packet))
+        state.cachedSort = nil
         clearTable(state.threats)
         state.tankName = ''
 
