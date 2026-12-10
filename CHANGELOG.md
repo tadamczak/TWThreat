@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.0-dev.2
+
+- Fix startup on the WoW 1.12 client by using native backslash paths in the addon manifest; load the namespace before skins and public API composition.
+- Preserve settings, appearance, public API and threat behavior.
+
 ## 2.0.0-dev.1
 
 - Replace the mutable legacy facade with an explicit public API; keep model, module and frame references private.

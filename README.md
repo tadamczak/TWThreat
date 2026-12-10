@@ -1,10 +1,13 @@
-# TWThreat v2.0.0-dev.1
+# TWThreat v2.0.0-dev.2
 Threat Meter for Turtle WoW
 Installs independently as `TWThreat`; BootyLib and BootySuite are not required.
 <br>
 Requirements: in `party` or `raid`, attacking `elite` creatures or `bosses`.
 <br>
 ## Changes
+
+### 2.0.0-dev.2
+- Fix startup errors caused by files not loading on the WoW 1.12 client. Fully exit and restart the game after installing this update so it reloads the addon file list. Existing settings are preserved.
 
 ### 2.0.0-dev.1
 - Keep existing settings, appearance and standalone installation. Extensions that access TWThreat's internal tables must update to its public operations and scalar reads.

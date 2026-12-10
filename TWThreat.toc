@@ -1,32 +1,32 @@
 ## Interface: 11200
-## Title: |cffabd473TW Threatmeter |cff58ff00v2.0.0-dev.1
+## Title: |cffabd473TW Threatmeter |cff58ff00v2.0.0-dev.2
 ## Author: Xerron/Er
-## Version: 2.0.0-dev.1
+## Version: 2.0.0-dev.2
 ## Notes: Turtle WoW's own Threatmeter !
 ## SavedVariablesPerCharacter: TWT_CONFIG
-Core/Bootstrap.lua
-Core/ThreatConstants.lua
-Core/DiagnosticsAdapter.lua
-Core/Settings.lua
-Services/ThreatService.lua
-Services/VersionService.lua
-Services/ThreatPreviewService.lua
-Services/ThreatRosterService.lua
-Services/ThreatReadService.lua
-Adapters/ThreatClientAdapter.lua
-Features/Threat/ThreatVisibilityController.lua
-Features/Threat/ThreatScreen.lua
-Features/Threat/ThreatIndicatorsScreen.lua
-Features/Settings/AppearanceScreen.lua
+Core\Bootstrap.lua
+Core\ThreatConstants.lua
+Core\DiagnosticsAdapter.lua
+Core\Settings.lua
+Services\ThreatService.lua
+Services\VersionService.lua
+Services\ThreatPreviewService.lua
+Services\ThreatRosterService.lua
+Services\ThreatReadService.lua
+Adapters\ThreatClientAdapter.lua
+Features\Threat\ThreatVisibilityController.lua
+Features\Threat\ThreatScreen.lua
+Features\Threat\ThreatIndicatorsScreen.lua
+Features\Settings\AppearanceScreen.lua
 Skins.lua
-Features/Settings/ThreatPreviewController.lua
-Features/Settings/ThreatSettingsScreen.lua
-Features/Settings/ThreatSettingsController.lua
-Features/Threat/ThreatWarningsController.lua
-Features/Threat/ThreatPresentationController.lua
-Features/Threat/ThreatTargetController.lua
-Features/Threat/ThreatMessageController.lua
-Core/ThreatCommandsController.lua
-Core/ThreatLifecycleController.lua
+Features\Settings\ThreatPreviewController.lua
+Features\Settings\ThreatSettingsScreen.lua
+Features\Settings\ThreatSettingsController.lua
+Features\Threat\ThreatWarningsController.lua
+Features\Threat\ThreatPresentationController.lua
+Features\Threat\ThreatTargetController.lua
+Features\Threat\ThreatMessageController.lua
+Core\ThreatCommandsController.lua
+Core\ThreatLifecycleController.lua
 TWThreatAPI.lua
 TWThreat.xml
